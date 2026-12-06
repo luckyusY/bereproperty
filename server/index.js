@@ -19,11 +19,11 @@ import Cart from './models/Cart.js';
 
 dotenv.config();
 const app = express();
+if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 const port = Number(process.env.PORT || 5000);
 const categories = ['Building Materials', 'Cloth', 'Decorations', 'Electrical & Lighting', 'Electronics & Telecom', 'Finishing Materials', 'Furniture & Fixtures', 'Garden & Landscaping', 'HVAC & Ventilation', 'Other', 'Plumbing & Water', 'Tools & Equipment', 'Automotive & Machinery'];
 const clientOrigin = new URL(process.env.CLIENT_ORIGIN || 'http://localhost:5173').origin;
 const cookieName = 'bereproperty_session';
-const legacyCookieName = 'toolbay_session';
 const isCloudinaryReady = Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET);
 
 app.use(cors({ origin: clientOrigin, credentials: true }));
@@ -46,10 +46,10 @@ const uploadImage = buffer => new Promise((resolve, reject) => {
 
 const publicUser = user => ({ id: user._id, name: user.name, email: user.email, role: user.role, phone: user.phone });
 const tokenFor = user => jwt.sign({ sub: user._id.toString(), role: user.role }, process.env.JWT_SECRET, { expiresIn: '7d' });
-const setSession = (res, user) => res.clearCookie(legacyCookieName, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: process.env.COOKIE_SAME_SITE || 'lax', path: '/' }).cookie(cookieName, tokenFor(user), { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: process.env.COOKIE_SAME_SITE || 'lax', maxAge: 7 * 24 * 60 * 60 * 1000, path: '/' });
+const setSession = (res, user) => res.cookie(cookieName, tokenFor(user), { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: process.env.COOKIE_SAME_SITE || 'lax', maxAge: 7 * 24 * 60 * 60 * 1000, path: '/' });
 const auth = async (req, res, next) => {
   try {
-    const token = req.cookies[cookieName] || req.cookies[legacyCookieName];
+    const token = req.cookies[cookieName];
     if (!token) return res.status(401).json({ error: 'Sign in is required' });
     const payload = jwt.verify(token, process.env.JWT_SECRET);
     const user = await User.findById(payload.sub);
@@ -59,7 +59,7 @@ const auth = async (req, res, next) => {
   } catch { res.status(401).json({ error: 'Please sign in again' }); }
 };
 const role = expected => (req, res, next) => req.user?.role === expected ? next() : res.status(403).json({ error: `${expected} account required` });
-const authRateLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many sign-in attempts. Please try again later.' } });
+const authRateLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 40, skipSuccessfulRequests: true, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many sign-in attempts. Please try again later.' } });
 const adminMutationRateLimit = rateLimit({ windowMs: 60 * 1000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many administrative changes. Please slow down.' } });
 const adminOnly = [auth, role('admin')];
 const adminOriginCheck = (req, res, next) => req.get('origin') === clientOrigin ? next() : res.status(403).json({ error: 'Administrative changes must come from the BereProperty website.' });
@@ -117,7 +117,7 @@ app.post('/api/auth/login', authRateLimit, async (req, res) => {
   setSession(res, user);
   res.json({ user: publicUser(user), store });
 });
-app.post('/api/auth/logout', (_req, res) => res.clearCookie(cookieName, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: process.env.COOKIE_SAME_SITE || 'lax', path: '/' }).clearCookie(legacyCookieName, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: process.env.COOKIE_SAME_SITE || 'lax', path: '/' }).json({ ok: true }));
+app.post('/api/auth/logout', (_req, res) => res.clearCookie(cookieName, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: process.env.COOKIE_SAME_SITE || 'lax', path: '/' }).json({ ok: true }));
 app.get('/api/auth/me', auth, async (req, res) => {
   const store = req.user.role === 'seller' ? await Store.findOne({ owner: req.user._id }).lean() : null;
   res.json({ user: publicUser(req.user), store });

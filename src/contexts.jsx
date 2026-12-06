@@ -4,7 +4,6 @@ import { api, toCartItems } from './api';
 const AuthContext = createContext(null);
 const CartContext = createContext(null);
 const GUEST_CART_KEY = 'bereproperty-guest-cart-v2';
-const LEGACY_GUEST_CART_KEY = 'toolbay-guest-cart-v2';
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -23,10 +22,6 @@ export const useAuth = () => useContext(AuthContext);
 function readGuest() {
   try {
     let value = localStorage.getItem(GUEST_CART_KEY);
-    if (value === null) {
-      value = localStorage.getItem(LEGACY_GUEST_CART_KEY);
-      if (value !== null) { localStorage.setItem(GUEST_CART_KEY, value); localStorage.removeItem(LEGACY_GUEST_CART_KEY); }
-    }
     return JSON.parse(value || '[]');
   } catch { return []; }
 }
