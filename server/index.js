@@ -22,7 +22,9 @@ const app = express();
 if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 const port = Number(process.env.PORT || 5000);
 const categories = ['Building Materials', 'Cloth', 'Decorations', 'Electrical & Lighting', 'Electronics & Telecom', 'Finishing Materials', 'Furniture & Fixtures', 'Garden & Landscaping', 'HVAC & Ventilation', 'Other', 'Plumbing & Water', 'Tools & Equipment', 'Automotive & Machinery'];
-const clientOrigin = new URL(process.env.CLIENT_ORIGIN || 'http://localhost:5173').origin;
+const isVercel = Boolean(process.env.VERCEL);
+const vercelOrigin = process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+const clientOrigin = new URL(process.env.CLIENT_ORIGIN || vercelOrigin || 'http://localhost:5173').origin;
 const cookieName = 'bereproperty_session';
 const isCloudinaryReady = Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET);
 
@@ -34,6 +36,24 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   next();
+});
+
+let connection;
+const connectDatabase = () => {
+  connection ||= mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 8000 }).then(() => {
+    if (mongoose.connection.name !== 'bereproperty') throw new Error(`MONGODB_URI must select the bereproperty database (received ${mongoose.connection.name}).`);
+  }).catch(async error => {
+    connection = undefined;
+    await mongoose.disconnect();
+    throw error;
+  });
+  return connection;
+};
+// Serverless functions have no startup step, so the first request on each instance opens the connection.
+if (isVercel) app.use(async (_req, res, next) => {
+  if (!process.env.MONGODB_URI || !process.env.JWT_SECRET) return res.status(503).json({ error: 'The API is not configured' });
+  try { await connectDatabase(); next(); }
+  catch (error) { console.error('MongoDB connection failed:', error.message); res.status(503).json({ error: 'The database is unavailable' }); }
 });
 
 if (isCloudinaryReady) {
@@ -429,18 +449,18 @@ app.use((error, _req, res, _next) => {
   res.status(status >= 400 && status < 600 ? status : 500).json({ error: status < 500 ? error.message : 'Unexpected server error' });
 });
 
-if (!process.env.MONGODB_URI || !process.env.JWT_SECRET) {
-  console.error('Set MONGODB_URI and JWT_SECRET in the server .env before starting the API.');
-  process.exit(1);
-}
-mongoose.connect(process.env.MONGODB_URI).then(() => {
-  if (mongoose.connection.name !== 'bereproperty') {
-    console.error(`MONGODB_URI must select the bereproperty database (received ${mongoose.connection.name}).`);
+if (!isVercel) {
+  if (!process.env.MONGODB_URI || !process.env.JWT_SECRET) {
+    console.error('Set MONGODB_URI and JWT_SECRET in the server .env before starting the API.');
     process.exit(1);
   }
-  console.log('MongoDB connected');
-app.listen(port, () => console.log(`BereProperty API listening on ${port}`));
-}).catch(error => {
-  console.error('MongoDB connection failed:', error.message);
-  process.exit(1);
-});
+  connectDatabase().then(() => {
+    console.log('MongoDB connected');
+    app.listen(port, () => console.log(`BereProperty API listening on ${port}`));
+  }).catch(error => {
+    console.error('MongoDB connection failed:', error.message);
+    process.exit(1);
+  });
+}
+
+export default app;
