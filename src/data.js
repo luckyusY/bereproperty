@@ -11,9 +11,10 @@ export const categoryImage = category => `/images/categories/${slugify(category)
 export const whatsappUrl = (phone, text) => `https://wa.me/${String(phone || '').replace(/\D/g, '')}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
 
 const bere = { name: 'Bere 1', slug: 'bere-1', phone: '+250 780 675 812', verified: false };
+const PHOTO_BASE = 'https://res.cloudinary.com/gdncjo1q/image/upload/f_auto,q_auto/bereproperty/products';
 const sofaNote = 'Seven-seat sofa set. Call or WhatsApp Bere 1 to confirm the set layout, fabric and delivery.';
 
-// Sample listings supplied by Bere 1 (photos in public/images/products). Stock counts are placeholders and
+// Sample listings supplied by Bere 1 (originals in public/images/products, served from Cloudinary). Stock counts are placeholders and
 // ratings stay empty until buyers leave reviews. `focus` is the object-position used when a photo is cropped.
 const seeds = [
   { id: 'bere-bed', name: 'Upholstered Bed — 1.6 m × 2 m', price: 250000, meta: '1.6 m × 2 m', photos: ['bed-upholstered'], focus: '50% 64%',
@@ -42,7 +43,7 @@ const seeds = [
 ];
 
 export const demoProducts = seeds.map(({ photos, focus, ...item }) => {
-  const urls = photos.map(file => `/images/products/${file}.jpg`);
+  const urls = photos.map(file => `${PHOTO_BASE}/${file}`);
   return {
     category: 'Furniture & Fixtures',
     currency: 'RWF',
