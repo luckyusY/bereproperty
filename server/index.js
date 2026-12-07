@@ -51,7 +51,8 @@ const connectDatabase = () => {
 };
 // Serverless functions have no startup step, so the first request on each instance opens the connection.
 if (isVercel) app.use(async (_req, res, next) => {
-  if (!process.env.MONGODB_URI || !process.env.JWT_SECRET) return res.status(503).json({ error: 'The API is not configured' });
+  const missing = ['MONGODB_URI', 'JWT_SECRET'].filter(name => !process.env[name]);
+  if (missing.length) return res.status(503).json({ error: `The API is not configured. Missing: ${missing.join(', ')}` });
   try { await connectDatabase(); next(); }
   catch (error) { console.error('MongoDB connection failed:', error.message); res.status(503).json({ error: 'The database is unavailable' }); }
 });
