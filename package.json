@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "server": "node --watch server/index.js",
     "admin:create": "node server/scripts/createAdmin.js",
+    "admin:reset-password": "node server/scripts/resetAdminPassword.js",
     "db:migrate:bereproperty": "node server/scripts/migrateDatabase.js",
     "start": "node server/index.js"
   },
