@@ -1,9 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ACESFilmicToneMapping, BoxGeometry, DirectionalLight, DoubleSide, Group, HemisphereLight, Mesh, MeshBasicMaterial, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, ShadowMaterial, Vector3, WebGLRenderer } from 'three';
+import { BoxGeometry, DirectionalLight, DoubleSide, Group, HemisphereLight, Mesh, MeshBasicMaterial, NeutralToneMapping, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, ShadowMaterial, Vector3, WebGLRenderer } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { PersonStanding, RotateCcw, RotateCw, UnfoldHorizontal } from 'lucide-react';
 import { makeModel, makePerson } from './models3d.js';
+import { FIGURE } from './figure.js';
+import { imageUrl } from './data.js';
+import { StageWait } from './components.jsx';
 import { cm } from './shapes.js';
+import { edgeColour, loadPhoto, straighten } from './straighten.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const FOV = 28;
@@ -12,15 +16,23 @@ const START = { yaw: -0.62, pitch: 0.24 };
 const ABOVE = 62, BELOW = 52;
 const lineMaterial = () => new MeshBasicMaterial({ color: '#17231b' });
 
+// Cuts the front, and the side and top when the photo shows them, out of the shop's own photo.
+async function facesOf({ size, photo, front, side, top, feet }) {
+  const image = await loadPhoto(imageUrl(photo, 1600)), detail = 1100 / Math.max(size.w, size.h), deep = size.d || 0.5;
+  const lid = top && straighten(image, top, size.w * 500, deep * 500);
+  if (!front) return { top: lid };
+  const flat = straighten(image, front, size.w * detail, size.h * detail);
+  return { front: flat, edge: edgeColour(flat), feet, side: side && straighten(image, side, deep * 500, size.h * 500), top: lid };
+}
+
 // Draws one product. Frames are only drawn while something moves, so an open page does not drain the battery.
-function createStage(host, view, labels, onFail) {
+function createStage(host, view, faces, labels, onFail) {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFSoftShadowMap;
-  renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMapping = NeutralToneMapping;
   host.append(renderer.domElement);
   renderer.domElement.addEventListener('webglcontextlost', event => { event.preventDefault(); onFail(); });
 
@@ -32,7 +44,7 @@ function createStage(host, view, labels, onFail) {
   scene.environmentIntensity = 0.62;
   scene.add(new HemisphereLight('#ffffff', '#cfc7b4', 0.7));
 
-  const { model, dims } = makeModel(view);
+  const { model, dims } = makeModel(view, faces);
   const { w, d, h } = dims;
   scene.add(model);
   const drawers = [];
@@ -89,7 +101,7 @@ function createStage(host, view, labels, onFail) {
   let width = 1, height = 1, frame = 0, visible = true, last = 0;
 
   function fit() {
-    const side = Math.max(w, Math.min(spaceWidth, w * 1.8)) / 2, left = person.visible ? person.position.x - 0.3 : -side, right = side, top = person.visible ? Math.max(h, 1.72) : h;
+    const side = Math.max(w, Math.min(spaceWidth, w * 1.8)) / 2, left = person.visible ? person.position.x - 0.3 : -side, right = side, top = person.visible ? Math.max(h, FIGURE.height / 100) : h;
     goal.x = (left + right) / 2;
     goal.y = top / 2;
     goal.across = Math.hypot(right - left, d + goal.open * d * 0.6) / 2 + (rulers.length ? gap : 0);
@@ -103,6 +115,7 @@ function createStage(host, view, labels, onFail) {
     const across = Math.cos(now.pitch) * distance;
     camera.position.set(now.x + Math.sin(now.yaw) * across, now.y + Math.sin(now.pitch) * distance, Math.cos(now.yaw) * across);
     camera.lookAt(now.x, now.y, 0);
+    person.rotation.y = now.yaw;
     const sx = Math.sin(now.yaw) >= 0 ? 1 : -1, sz = Math.cos(now.yaw) >= 0 ? 1 : -1;
     const placed = [];
     for (const { side, group, label } of rulers) {
@@ -202,17 +215,25 @@ export default function Product3D({ name, view, onFail }) {
   const [person, setPerson] = useState(false);
   const [space, setSpace] = useState('');
   const [touched, setTouched] = useState(false);
+  const [ready, setReady] = useState(false);
   const { size } = view;
   // Standing a person beside it is only honest when the shop has stated the width and height.
-  const toScale = Boolean(size.w && (size.h || size.d) && view.shape !== 'pipe');
+  const toScale = Boolean(size.w && (size.h || size.d));
   // Beds are sold by mattress size and the frame is wider, so a yes or no on fit could be wrong.
   const bed = view.shape === 'bed';
   const key = JSON.stringify(view);
 
   useEffect(() => {
     setOpen(false); setPerson(false); setSpace('');
-    try { stage.current = createStage(host.current, view, labels.current, onFail); setHasDrawers(stage.current.hasDrawers); } catch { onFail(); }
-    return () => { stage.current?.destroy(); stage.current = null; };
+    setReady(false);
+    let active = true;
+    (async () => {
+      const faces = view.front || view.top ? await facesOf(view) : null;
+      if (!active) return;
+      stage.current = createStage(host.current, view, faces, labels.current, onFail);
+      setHasDrawers(stage.current.hasDrawers); setReady(true);
+    })().catch(() => active && onFail());
+    return () => { active = false; stage.current?.destroy(); stage.current = null; };
   }, [key]);
 
   const spare = Number(space) - Math.round((size.w || 0) * 100);
@@ -226,18 +247,19 @@ export default function Product3D({ name, view, onFail }) {
   return <div className="view3d">
     <div className="view3d-stage" ref={host} tabIndex={0} role="application" aria-label={`${name} in 3D${stated ? `, ${stated}` : ''}. Use the left and right arrow keys to turn it.`} onKeyDown={onKeyDown} onPointerDown={() => setTouched(true)}>
       {Object.entries(sides).map(([side, label]) => size[side] && <span key={side} className="view3d-size" aria-hidden="true" ref={element => { labels.current[side] = element; }}><i>{label}</i> {cm(size[side])}</span>)}
-      {!touched && <p className="view3d-hint" aria-hidden="true"><i/>Drag to turn it</p>}
+      {!ready && <StageWait photo={view.photo}/>}
+      {ready && !touched && <p className="view3d-hint" aria-hidden="true"><i/>Drag to turn it</p>}
     </div>
     <div className="view3d-controls">
       <button type="button" className="view3d-turn" aria-label="Turn left" onClick={() => turn(-Math.PI / 4)}><RotateCcw size={19}/></button>
       <button type="button" className="view3d-turn" aria-label="Turn right" onClick={() => turn(Math.PI / 4)}><RotateCw size={19}/></button>
       {hasDrawers && <button type="button" aria-pressed={open} onClick={() => { setTouched(true); setOpen(!open); stage.current?.setOpen(!open); }}><UnfoldHorizontal size={18}/>{open ? 'Close drawers' : 'Open drawers'}</button>}
-      {toScale && <button type="button" aria-pressed={person} onClick={() => { setPerson(!person); stage.current?.setPerson(!person); }}><PersonStanding size={18}/>{person ? 'Hide the person' : 'Beside a person'}</button>}
+      {toScale && <button type="button" aria-pressed={person} onClick={() => { setPerson(!person); stage.current?.setPerson(!person); }}><PersonStanding size={18}/>{person ? 'Hide the woman' : 'Beside a woman'}</button>}
     </div>
     {toScale && !bed && <div className="view3d-fit">
       <label>Will it fit? Width of your space<span><input type="number" inputMode="numeric" min="1" max="2000" placeholder={String(Math.round(size.w * 100) + 20)} value={space} onChange={event => { setSpace(event.target.value); stage.current?.setSpace(Number(event.target.value) / 100 || 0); }}/> cm</span></label>
       <p role="status" className={space && spare < 0 ? 'is-tight' : ''}>{Number(space) > 0 && (spare < 0 ? `Too wide by ${-spare} cm.` : spare === 0 ? 'It fits exactly. Measure again before you order.' : `It fits, with ${spare} cm to spare.`)}</p>
     </div>}
-    <p className="view3d-note">{person ? 'The person is 170 cm tall. ' : ''}{view.shape === 'pipe' ? 'A 3D drawing of the pipe. The size of the roll is not exact.' : stated ? `A 3D drawing. ${bed ? 'The sizes are for the mattress, so ask the shop how wide the frame is.' : size.w && size.d && size.h ? 'The sizes are from the shop.' : 'Labelled sizes are from the shop; the rest is a guess.'} Look at the photos for the real finish.` : 'A 3D drawing. The shop has not given the sizes, so ask before you order.'}</p>
+    <p className="view3d-note">{person && `The woman is ${FIGURE.height} cm tall. `}{view.shape === 'photo' ? `${view.side ? 'The front, side and top are the shop’s own photo.' : 'The front is the shop’s own photo. The other sides are plain because the photo does not show them.'} ${size.d ? 'The sizes are from the shop.' : 'The depth is a guess, so ask the shop.'}` : `A drawing made from the photo. ${bed ? 'The sizes are for the mattress, so ask the shop how wide the frame is.' : size.w && size.d && size.h ? 'The sizes are from the shop.' : 'Labelled sizes are from the shop; the rest is a guess.'}`}</p>
   </div>;
 }

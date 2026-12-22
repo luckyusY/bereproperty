@@ -1,6 +1,7 @@
 import { colours } from './data.js';
+import { isFront } from './straighten.js';
 
-// Works out, from a listing's own words and measurements, whether it can be drawn in 3D and at what size.
+// Works out, from a listing's own words and measurements, whether it can be shown in 3D and at what size.
 const furniture = 'Furniture & Fixtures';
 const accessories = /\b(sheets?|covers?|lamps?|lights?|cloths?|mattress(es)?|handles?|hinges?|locks?|hooks?|fittings?|bedside|set)\b/i;
 const shapes = [
@@ -38,12 +39,32 @@ export function sizeOf(product, shape = shapeOf(product)) {
   return shape === 'wardrobe' ? { w: a, h: b } : {};
 }
 
+// Where the front, side and top of a product are on its own photo, as shares of the picture:
+// top left, top right, bottom right, bottom left. Shops mark the front of new products themselves.
+const fronts = {
+  'wardrobe-brown': { front: [0.1213, 0.1678, 0.9057, 0.0289, 0.8383, 0.9522, 0.1826, 0.74] },
+  'wardrobe-white': { front: [0.2411, 0, 0.9387, 0.1689, 0.9644, 0.8022, 0.2332, 0.9889] },
+  yxzclsesx7v2ufldtqso: { front: [0.1787, 0.1206, 0.8327, 0.0974, 0.8289, 0.8983, 0.1996, 0.8823] },
+  'gas-stand-cabinet': { feet: 0.06, front: [0.1506, 0.3593, 0.9137, 0.2799, 0.8052, 0.591, 0.2068, 0.7838], side: [0.0482, 0.2722, 0.1486, 0.3624, 0.1928, 0.7776, 0.1104, 0.6656], top: [0.0442, 0.2691, 0.759, 0.2348, 0.9257, 0.2753, 0.1506, 0.3577] },
+};
+// Not simple boxes, so these are drawn. Each drawing was checked against this photo, and only this photo.
+const drawn = { 'bed-upholstered': { shape: 'bed' }, 'office-table': { shape: 'desk', top: [0.0444, 0.3911, 0.6341, 0.3278, 0.9185, 0.38, 0.2548, 0.5056] }, 'tv-stand': { shape: 'tv' } };
+
+const photosOf = product => (product.images?.length ? product.images.map(image => image?.url || image) : [product.image]).filter(url => typeof url === 'string');
+const nameOf = url => url.split('/').pop().split('.')[0];
+
+// 3D is only offered when it can be true to the product: the shop's own photo on its real measurements, or a drawing checked against the photo.
 export function view3d(product) {
-  const shape = shapeOf(product);
-  const size = sizeOf(product, shape);
-  if (!shape && !(size.w && size.d && size.h)) return null;
-  const spec = (product.specs || []).find(([label]) => /^colou?r$/i.test(label))?.[1];
-  return { shape: shape || 'box', size, colour: (spec || product.name.split(' — ')[1] || '').trim().toLowerCase(), inch: shape === 'pipe' ? product.name.match(/\d+\/\d+|\d+(?=\s*(?:"|in))/)?.[0] : undefined };
+  const size = sizeOf(product), photos = photosOf(product);
+  if (!size.w) return null;
+  const marked = product.front && isFront(product.front.points) && photos.find(url => url.includes(product.front.photo));
+  if (marked && size.h) return { shape: 'photo', size, photo: marked, front: product.front.points };
+  for (const url of photos) {
+    const name = nameOf(url);
+    if (fronts[name] && size.h) return { shape: 'photo', size, photo: url, ...fronts[name] };
+    if (drawn[name]) return { size, photo: url, ...drawn[name] };
+  }
+  return null;
 }
 
 export const cm = metresValue => `${Math.round(metresValue * 100)} cm`;

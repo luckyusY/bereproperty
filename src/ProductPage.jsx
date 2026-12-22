@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, BadgeCheck, Check, MapPin, MessageCircle, Minus, Phone, Plus, Share2, ShieldCheck, ShoppingBag, Star, Store } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BadgeCheck, Check, MapPin, MessageCircle, Minus, Phone, Plus, Ruler, Share2, ShieldCheck, ShoppingBag, Star, Store, ZoomIn } from 'lucide-react';
+import PhotoZoom from './PhotoZoom.jsx';
+import SizeView from './SizeView.jsx';
 import { api } from './api.js';
 import { flyToBasket } from './motion.jsx';
 import { useCart } from './contexts.jsx';
 import { noteOrder } from './guide.js';
 import { Cube } from './ProductBadge.jsx';
-import { LoadFailed, Loading, ProductCard, showPlaceholder, useMarket, usePhotoTrack } from './components.jsx';
+import { LoadFailed, photoReady, ProductCard, ProductPageSkeleton, seenProducts, showPlaceholder, StageWait, useMarket, usePhotoTrack } from './components.jsx';
 import { imageUrl, isLow, money, slugify, supportPhone, telUrl, whatsappUrl } from './data.js';
 import { cm, siblingsOf, sizeOf, view3d } from './shapes.js';
 
@@ -22,6 +24,10 @@ function Presentation({ product, imageIndex, go, trackProps }) {
   const [problem, setProblem] = useState('');
   const view = view3d(product);
   const wanted = Boolean(view) && params.get('view') === '3d';
+  // Without a 3D view, the measurements alone still show how big it is.
+  const size = sizeOf(product), sized = !view && Boolean(size.w && size.h);
+  const [toScale, setToScale] = useState(false);
+  const [closer, setCloser] = useState(false);
   const images = photosOf(product);
   const show = in3d => { setProblem(''); setParams(current => { const next = new URLSearchParams(current); in3d ? next.set('view', '3d') : next.delete('view'); return next; }, { replace: true, preventScrollReset: true }); };
   const giveUp = message => { show(false); setProblem(message); };
@@ -35,23 +41,25 @@ function Presentation({ product, imageIndex, go, trackProps }) {
 
   return <div className={`product-gallery ${wanted ? 'is-3d' : ''}`}>
     <div className="stage-frame">
-      {view && <div className="stage-switch" role="group" aria-label="How to look at it">
-        <button type="button" aria-pressed={!wanted} onClick={() => show(false)}>{images.length === 1 ? 'Photo' : 'Photos'}</button>
-        <button type="button" aria-pressed={wanted} onPointerEnter={loadViewer} onClick={() => show(true)}><Cube/>Turn it in 3D</button>
+      {(view || sized) && <div className="stage-switch" role="group" aria-label="How to look at it">
+        <button type="button" aria-pressed={!wanted && !toScale} onClick={() => { setToScale(false); if (view) show(false); }}>{images.length === 1 ? 'Photo' : 'Photos'}</button>
+        {view ? <button type="button" aria-pressed={wanted} onPointerEnter={loadViewer} onClick={() => show(true)}><Cube/>Turn it in 3D</button> : <button type="button" aria-pressed={toScale} onClick={() => setToScale(true)}><Ruler size={18}/>See the size</button>}
       </div>}
-      {wanted ? Viewer ? <Viewer name={product.name} view={view} onFail={() => giveUp('This device cannot show 3D, so here are the photos.')}/> : <div className="view3d-stage"><Loading label="Opening 3D"/></div> : <div className="product-image-stage">
-        <div {...trackProps}>{(images.length ? images : ['']).map((image, i) => <div className="photo-slide" key={i}>
+      {wanted ? Viewer ? <Viewer name={product.name} view={view} onFail={() => giveUp('3D did not open on this device, so here are the photos.')}/> : <div className="view3d-stage"><StageWait photo={view.photo}/></div> : toScale ? <SizeView size={size} name={product.name}/> : <div className="product-image-stage">
+        <div {...trackProps}>{(images.length ? images : ['']).map((image, i) => <div className="photo-slide" key={i} onClick={() => images.length && setCloser(true)}>
           <img className="stage-backdrop" src={imageUrl(image, 220)} alt="" aria-hidden="true" loading={i ? 'lazy' : undefined} onError={showPlaceholder}/>
-          <img className="product-main-image" src={imageUrl(image, 1400)} alt={images.length > 1 ? `${product.name}, photo ${i + 1} of ${images.length}` : product.name} draggable={false} loading={i ? 'lazy' : undefined} onError={showPlaceholder}/>
+          <img className="product-main-image" src={imageUrl(image, 1400)} alt={images.length > 1 ? `${product.name}, photo ${i + 1} of ${images.length}` : product.name} draggable={false} loading={i ? 'lazy' : undefined} onLoad={photoReady} onError={showPlaceholder}/>
         </div>)}</div>
         {images.length > 1 && <>
           <button className="detail-gallery-arrow detail-gallery-prev" disabled={imageIndex === 0} onClick={() => go(imageIndex - 1)} aria-label="Previous product photo"><ArrowLeft size={20}/></button>
           <button className="detail-gallery-arrow detail-gallery-next" disabled={imageIndex === images.length - 1} onClick={() => go(imageIndex + 1)} aria-label="Next product photo"><ArrowRight size={20}/></button>
         </>}
+        {images.length > 0 && <button type="button" className="look-closer" onClick={() => setCloser(true)}><ZoomIn size={18}/>Look closer</button>}
       </div>}
     </div>
+    {closer && <PhotoZoom images={images} start={imageIndex} name={product.name} onClose={() => setCloser(false)}/>}
     {problem && <p className="stage-problem" role="status">{problem}</p>}
-    {!wanted && images.length > 1 && <div className="gallery-thumbnails" aria-label="Product photos">{images.map((image, i) => <button key={image + i} className={imageIndex === i ? 'active' : ''} onClick={() => go(i)} aria-label={`View photo ${i + 1}`} aria-current={imageIndex === i ? 'true' : undefined}><img src={imageUrl(image, 220)} alt="" loading="lazy"/></button>)}</div>}
+    {!wanted && !toScale && images.length > 1 && <div className="gallery-thumbnails" aria-label="Product photos">{images.map((image, i) => <button key={image + i} className={imageIndex === i ? 'active' : ''} onClick={() => go(i)} aria-label={`View photo ${i + 1}`} aria-current={imageIndex === i ? 'true' : undefined}><img src={imageUrl(image, 220)} alt="" loading="lazy"/></button>)}</div>}
   </div>;
 }
 
@@ -73,16 +81,19 @@ function Options({ product, market }) {
 
 export default function ProductPage() {
   const { id } = useParams();
-  const [product, setProduct] = useState(null);
+  const [fetched, setProduct] = useState(null);
+  const [gone, setGone] = useState(false);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [message, setMessage] = useState('');
   const [barHidden, setBarHidden] = useState(true);
+  const { items: market } = useMarket();
+  // A product seen in a list opens at once with what the list already knew.
+  const product = gone ? null : (String(fetched?.id) === id && fetched) || seenProducts.get(id) || market.find(item => String(item.id) === id) || null;
   const { index: imageIndex, go, trackProps } = usePhotoTrack(product?.id);
   const { add } = useCart();
-  const { items: market } = useMarket();
   const buyRef = useRef(null);
 
   // The bar at the bottom of a phone screen steps aside while the main button is already in view.
@@ -100,14 +111,14 @@ export default function ProductPage() {
   useEffect(() => { setQuantity(1); setMessage(''); }, [id]);
   useEffect(() => {
     let active = true;
-    setLoading(true); setProduct(null); setFailed(false);
-    api(`/products/${id}`).then(data => active && setProduct(data)).catch(error => active && setFailed(error.status !== 404)).finally(() => active && setLoading(false));
+    setLoading(true); setFailed(false); setGone(false);
+    api(`/products/${id}`).then(data => active && setProduct(data)).catch(error => { if (active) { setFailed(error.status !== 404); setGone(error.status === 404); } }).finally(() => active && setLoading(false));
     return () => { active = false; };
   }, [id, attempt]);
   useEffect(() => { document.title = product ? `${product.name} | BereProperty` : 'BereProperty | Furniture and building supplies in Kigali'; }, [product]);
 
-  if (loading && !product) return <div className="shell product-page"><Loading label="Loading product details"/></div>;
-  if (failed) return <div className="shell page-empty"><LoadFailed onRetry={() => setAttempt(count => count + 1)}/></div>;
+  if (loading && !product) return <ProductPageSkeleton/>;
+  if (failed && !product) return <div className="shell page-empty"><LoadFailed onRetry={() => setAttempt(count => count + 1)}/></div>;
   if (!product) return <div className="shell empty-results page-empty"><h1>This product is no longer sold</h1><p>The shop may have removed it.</p><Link className="button-dark" to="/shop">See other products</Link></div>;
 
   const store = product.seller || product.store || {};

@@ -20,6 +20,8 @@ const productSchema = new mongoose.Schema({
   specs: { type: [[String]], default: [] },
   // Outside measurements in centimetres, when the shop has given them.
   size: { type: new mongoose.Schema({ width: Number, depth: Number, height: Number }, { _id: false }), default: undefined },
+  // The four corners of the front on one of the photos, as shares of the picture, so buyers can turn the product in 3D.
+  front: { type: new mongoose.Schema({ photo: String, points: [Number] }, { _id: false }), default: undefined },
   refundPolicy: { type: String, default: 'Contact seller for return terms' },
   rating: { type: Number, default: 0, min: 0, max: 5 },
   reviewCount: { type: Number, default: 0 },

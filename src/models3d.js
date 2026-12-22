@@ -1,4 +1,5 @@
-import { BoxGeometry, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, CylinderGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial, RepeatWrapping, SphereGeometry, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector3 } from 'three';
+import { BoxGeometry, CanvasTexture, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, SRGBColorSpace } from 'three';
+import { figure, FIGURE } from './figure.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 // Everything is in metres, stands on y = 0 and faces +z.
@@ -21,7 +22,7 @@ function grain(colour, sideways) {
   if (sideways) { texture.center.set(0.5, 0.5); texture.rotation = Math.PI / 2; }
   return texture;
 }
-const wood = (colour, sideways) => new MeshStandardMaterial({ map: grain(colour, sideways), color: '#d9c3b4', roughness: 0.42, envMapIntensity: 0.55 });
+const wood = (colour, sideways) => new MeshStandardMaterial({ map: grain(colour, sideways), roughness: 0.45, envMapIntensity: 0.5 });
 const plain = (colour, roughness = 0.5, metalness = 0) => new MeshStandardMaterial({ color: colour, roughness, metalness });
 
 function box(parent, material, [w, h, d], [x, y, z], round = 0) {
@@ -48,137 +49,119 @@ function drawer(parent, front, inside, metal, [w, h, depth], [x, y, z], pull = 0
   box(group, inside, [w - 0.03, 0.01, depth], [0, -h / 2 + 0.02, -depth / 2]);
   for (const s of [-1, 1]) box(group, inside, [0.012, side, depth], [s * (w / 2 - 0.021), -h / 2 + 0.02 + side / 2, -depth / 2]);
   box(group, inside, [w - 0.03, side, 0.012], [0, -h / 2 + 0.02 + side / 2, -depth + 0.006]);
-  handle(group, metal, Math.min(0.13, w * 0.4), [0, 0, 0.018], 'x');
+  if (metal) handle(group, metal, Math.min(0.13, w * 0.4), [0, 0, 0.018], 'x');
   group.userData.slide = { from: z, by: depth * pull };
   parent.add(group);
 }
-const tones = { white: '#e9e8e4', black: '#2b2c2e', brown: '#b9702f', grey: '#9b9ea0', gray: '#9b9ea0', cream: '#e6dcc6', beige: '#d6c5a6' };
-const paint = (colour, fallback) => { const tone = tones[colour] || fallback; return ['white', 'black', 'grey', 'gray', 'cream'].includes(colour) ? { face: plain(tone, 0.45), top: plain(tone, 0.45), tone } : { face: wood(tone), top: wood(tone, true), tone }; };
+// The sides the photo does not show: the colour of the front, a little darker or lighter as light would make it. Wood gets a grain, paint stays flat.
+const sides = colour => {
+  const [r, g, b] = [1, 3, 5].map(at => parseInt(colour.slice(at, at + 2), 16)), wooden = Math.max(r, g, b) - Math.min(r, g, b) > 45;
+  const tone = (amount, across) => { const shade = mix(colour, amount); return new MeshBasicMaterial({ toneMapped: false, ...(wooden ? { map: grain(shade, across) } : { color: shade }) }); };
+  const flank = tone(-0.2);
+  return [flank, flank, tone(0.1, true), tone(-0.5), flank, tone(-0.3)];
+};
+const picture = canvas => { const texture = new CanvasTexture(canvas); texture.colorSpace = SRGBColorSpace; texture.anisotropy = 8; return new MeshBasicMaterial({ map: texture, toneMapped: false }); };
 
-function wardrobe({ w = 1.5, d = 0.6, h = 2 }, colour) {
-  const g = new Group(), { face, tone } = paint(colour, '#b06a2c'), dark = plain('#2a211a', 0.9), metal = colour === 'white' ? plain('#1d1e20', 0.4, 0.3) : plain('#d9dadb', 0.25, 0.9), inside = plain(mix(tone, 0.12), 0.7);
-  const foot = 0.07, top = 0.05, z = d / 2 - 0.02, body = h - foot - top;
-  box(g, face, [w - 0.02, body, d - 0.03], [0, foot + body / 2, -0.012]);
-  box(g, dark, [w - 0.05, body - 0.02, 0.004], [0, foot + body / 2, z - 0.006]);
-  box(g, face, [w - 0.05, foot, d - 0.07], [0, foot / 2, -0.02]);
-  box(g, face, [w + 0.03, top, d + 0.02], [0, h - top / 2, 0], 0.012);
-  const gap = 0.005, low = foot + 0.012, high = h - top - 0.008, drawerH = 0.17, stack = drawerH * 2 + gap * 2;
-  const door = (x, width, from, material = face) => { box(g, material, [width - gap, high - from, 0.02], [x, (high + from) / 2, z + 0.006], 0.004); return (high + from) / 2; };
-  const inset = (x, width, from) => box(g, face, [width - 0.13, high - from - 0.2, 0.007], [x, (high + from) / 2, z + 0.018], 0.003);
-  if (w >= 1.45) {
-    const mid = w * 0.29, side = (w - mid - 0.02) / 2, x = mid / 2 + side / 2, reach = low + stack;
-    for (const s of [-1, 1]) { const y = door(s * x, side, low); inset(s * x, side, low); handle(g, metal, 0.22, [s * (mid / 2 + 0.05), y + 0.02, z + 0.017]); }
-    const y = door(0, mid, reach);
-    box(g, plain('#cfd9dc', 0.04, 1), [mid - 0.12, high - reach - 0.14, 0.006], [0, y, z + 0.018], 0.003);
-    handle(g, metal, 0.22, [mid / 2 - 0.035, low + (high - low) / 2 + 0.02, z + 0.017]);
-    for (const i of [0, 1]) drawer(g, face, inside, metal, [mid - gap, drawerH, d * 0.75], [0, low + drawerH / 2 + i * (drawerH + gap), z], i ? 0.32 : 0.68);
-  } else {
-    const half = (w - 0.02) / 2;
-    door(half / 2, half, low); door(-half / 2, half, low + stack);
-    for (const s of [-1, 1]) handle(g, metal, 0.2, [s * 0.05, h * 0.6, z + 0.017]);
-    for (const i of [0, 1]) drawer(g, face, inside, metal, [half - gap, drawerH, d * 0.75], [-half / 2, low + drawerH / 2 + i * (drawerH + gap), z], i ? 0.32 : 0.68);
-  }
+// The shop's own photo, straightened, on a box of the stated size.
+function photoBox({ w, d, h }, { front, side, top, edge, feet = 0 }) {
+  const g = new Group(), body = sides(edge), y = feet + (h - feet) / 2, tall = h - feet;
+  box(g, body, [w, tall, d], [0, y, 0]);
+  const face = (canvas, wide, high, at, turn) => { const mesh = new Mesh(new PlaneGeometry(wide, high), picture(canvas)); mesh.position.set(...at); mesh.rotation.set(...turn); g.add(mesh); };
+  face(front, w, tall, [0, y, d / 2 + 0.001], [0, 0, 0]);
+  if (side) face(side, d, tall, [-w / 2 - 0.001, y, 0], [0, -Math.PI / 2, 0]);
+  if (top) face(top, w, d, [0, h + 0.001, 0], [-Math.PI / 2, 0, 0]);
+  if (feet) for (const sx of [-1, 1]) for (const sz of [-1, 1]) rod(g, body[0], 0.028, feet, [sx * (w / 2 - 0.07), feet / 2, sz * (d / 2 - 0.06)]);
   return g;
 }
 
-function desk({ w = 1.2, d = 0.6, h = 0.78 }, colour) {
-  const g = new Group(), { face, top, tone } = paint(colour, '#9a6546'), metal = plain('#c9a45c', 0.3, 0.9), inside = plain(mix(tone, 0.25), 0.7);
-  const slab = 0.036, leg = 0.024, under = h - slab, pw = Math.min(0.42, w * 0.36), px = w / 2 - 0.04 - leg - pw / 2, ph = under * 0.72, z = d / 2 - 0.035;
-  box(g, top, [w, slab, d], [0, h - slab / 2, 0], 0.004);
-  for (const s of [-1, 1]) box(g, face, [leg, under, d - 0.05], [s * (w / 2 - 0.04 - leg / 2), under / 2, 0]);
+// Covered in the wood of its own top, straightened from the photo.
+function desk({ w = 1.2, d = 0.6, h = 0.8 }, { top: photo }) {
+  const slice = document.createElement('canvas');
+  slice.width = slice.height = 256;
+  slice.getContext('2d').drawImage(photo, photo.width * 0.02, photo.height * 0.45, photo.width * 0.34, photo.height * 0.5, 0, 0, 256, 256);
+  const veneer = (canvas, upright) => { const texture = new CanvasTexture(canvas); texture.colorSpace = SRGBColorSpace; texture.anisotropy = 8; if (upright) { texture.center.set(0.5, 0.5); texture.rotation = Math.PI / 2; } return new MeshStandardMaterial({ map: texture, color: '#d2cdc9', roughness: 0.5, envMapIntensity: 0.45 }); };
+  const g = new Group(), face = veneer(slice, true), top = veneer(slice), whole = veneer(photo), steel = plain('#c9cbcc', 0.25, 0.9), amber = plain('#c98a3c', 0.35, 0.2), inside = plain('#8b6a5a', 0.7);
+  const slab = 0.036, leg = 0.026, under = h - slab, pw = Math.min(0.4, w * 0.33), px = w / 2 - 0.035 - leg - pw / 2, ph = under * 0.66, z = d / 2 - 0.035;
+  box(g, whole, [w, slab, d], [0, h - slab / 2, 0]);
+  for (const s of [-1, 1]) box(g, face, [leg, under, d - 0.05], [s * (w / 2 - 0.035 - leg / 2), under / 2, 0]);
   box(g, top, [w - 0.1, under * 0.5, 0.018], [0, under * 0.75, -d / 2 + 0.06]);
   box(g, face, [pw, ph, d - 0.09], [px, under - ph / 2, -0.01]);
-  for (let i = 0; i < 3; i++) drawer(g, top, inside, metal, [pw - 0.008, ph / 3 - 0.006, d * 0.7], [px, under - ph / 6 - i * ph / 3, z], 0.26 + i * 0.22);
-  return g;
-}
-
-function cabinet({ w = 1.2, d = 0.4, h = 0.8 }, colour) {
-  const g = new Group(), { face, top, tone } = paint(colour, '#c2762a'), gold = plain('#d9b25a', 0.25, 0.9), inside = plain(mix(tone, 0.12), 0.7), dark = plain('#2a1a0d', 0.9);
-  const foot = 0.06, slab = 0.026, body = h - foot - slab, z = d / 2 - 0.02, low = foot + 0.012, high = foot + body - 0.01, side = w * 0.36, mid = w - side * 2 - 0.02, dh = body * 0.22;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, face, [0.05, foot, 0.05], [sx * (w / 2 - 0.05), foot / 2, sz * (d / 2 - 0.06)]);
-  box(g, face, [w - 0.03, body, d - 0.03], [0, foot + body / 2, -0.012]);
-  box(g, dark, [w - 0.05, body - 0.02, 0.004], [0, foot + body / 2, z - 0.006]);
-  box(g, top, [w + 0.01, slab, d + 0.02], [0, h - slab / 2, 0], 0.006);
-  for (const s of [-1, 1]) {
-    const x = s * (mid / 2 + side / 2);
-    box(g, face, [side - 0.006, high - low, 0.02], [x, (high + low) / 2, z + 0.006], 0.004);
-    box(g, face, [side - 0.11, high - low - 0.13, 0.007], [x, (high + low) / 2, z + 0.018], 0.003);
-    handle(g, gold, 0.11, [s * (mid / 2 + 0.032), h * 0.66, z + 0.017]);
+  for (let i = 0; i < 3; i++) {
+    drawer(g, top, inside, null, [pw - 0.008, ph / 3 - 0.006, d * 0.7], [px, under - ph / 6 - i * ph / 3, z], 0.26 + i * 0.22);
+    // Small round knobs, steel around amber.
+    const front = g.children.at(-1);
+    rod(front, steel, 0.008, 0.022, [0, 0, 0.028], 'z'); rod(front, steel, 0.015, 0.01, [0, 0, 0.042], 'z'); rod(front, amber, 0.011, 0.012, [0, 0, 0.043], 'z');
   }
-  const doorTop = high - dh - 0.006;
-  box(g, face, [mid - 0.006, doorTop - low, 0.02], [0, (doorTop + low) / 2, z + 0.006], 0.004);
-  box(g, plain('#20262a', 0.08, 0.4), [mid - 0.1, doorTop - low - 0.1, 0.006], [0, (doorTop + low) / 2, z + 0.018]);
-  handle(g, gold, 0.11, [mid / 2 - 0.03, h * 0.6, z + 0.017]);
-  drawer(g, face, inside, gold, [mid - 0.006, dh, d * 0.7], [0, high - dh / 2, z]);
   return g;
 }
 
-function tv({ w = 1.7, d = 0.4, h = 1.45 }, colour) {
-  const g = new Group(), { face, top } = paint(colour, '#b26d35'), white = plain('#eceae5', 0.5), metal = plain('#6b6d70', 0.35, 0.8), inside = plain('#d8c3a5', 0.7), dark = plain('#3a2415', 0.9);
-  const t = 0.022, tower = w * 0.27, left = -w / 2, base = Math.min(0.32, h * 0.23), bench = base * 1.42, z = d / 2;
-  box(g, face, [tower, h, t], [left + tower / 2, h / 2, -z + t / 2]);
-  for (const y of [0.52, 0.7, 0.87]) box(g, top, [tower + 0.03, t, d * 0.6], [left + tower / 2, h * y, -z + d * 0.3]);
-  box(g, face, [t, h * 0.32, d * 0.72], [left + tower - t / 2, base + h * 0.16, -z + d * 0.36]);
-  box(g, dark, [w * 0.42 - 0.03, base - 0.03, d - 0.04], [left + w * 0.21, base / 2, -0.01]);
-  box(g, top, [w * 0.62, t, d], [left + w * 0.31, base - t / 2, 0]);
-  box(g, top, [w, t, d], [0, t / 2 + 0.02, 0]);
-  for (const x of [left + t / 2, left + w * 0.42, w / 2 - t / 2]) box(g, face, [t, base, d], [x, base / 2 + 0.01, 0]);
-  box(g, top, [w * 0.62, t, d * 0.94], [w / 2 - w * 0.31, bench, 0]);
-  for (const x of [w / 2 - t / 2, w / 2 - w * 0.62 + t / 2, w / 2 - w * 0.24]) box(g, face, [t, bench - 0.02, d * 0.94], [x, bench / 2, 0]);
-  drawer(g, white, inside, metal, [w * 0.42 - 0.05, base - 0.075, d * 0.7], [left + w * 0.21, base / 2 + 0.008, z - 0.02]);
-  drawer(g, white, inside, metal, [w * 0.24 - 0.05, bench - base - 0.01, d * 0.66], [w / 2 - w * 0.12, (bench + base) / 2 - 0.004, z - 0.035]);
+function tv({ w = 1.7, d = 0.4, h = 1.45 }) {
+  const g = new Group(), oak = '#b0652f', face = wood(oak), top = wood(oak, true), white = plain('#e6e3dc', 0.5), metal = plain('#6b6d70', 0.35, 0.8), inside = plain('#d8c3a5', 0.7), dark = plain('#3a2415', 0.9);
+  const t = 0.022, tower = w * 0.27, left = -w / 2, base = Math.min(0.32, h * 0.23), bench = Math.min(0.2, h * 0.14), z = d / 2, shelf = h * 0.58;
+  // Back panel with two open shelves above a third one that rests on the side panel.
+  box(g, face, [tower, h - base, t], [left + tower / 2, base + (h - base) / 2, -z + t / 2]);
+  for (const y of [0.74, 0.88]) box(g, top, [tower + 0.05, t, d * 0.55], [left + tower / 2 + 0.025, h * y, -z + d * 0.28]);
+  box(g, top, [tower + 0.05, t, d * 0.62], [left + tower / 2 + 0.025, shelf, -z + d * 0.31]);
+  box(g, face, [t, shelf - base, d * 0.62], [left + t / 2, base + (shelf - base) / 2, -z + d * 0.31]);
+  // Low base across the full width: a drawer at each end and an open space between them.
+  const plinth = 0.045, wide = w * 0.36, narrow = w * 0.25, high = base - plinth - t;
+  box(g, top, [w, t, d], [0, base - t / 2, 0]);
+  box(g, face, [w - 0.02, plinth, d - 0.03], [0, plinth / 2, 0]);
+  box(g, dark, [w - 0.04, high, t], [0, plinth + high / 2, -z + t]);
+  for (const x of [left + t / 2, left + wide, w / 2 - narrow, w / 2 - t / 2]) box(g, face, [t, high, d - 0.01], [x, plinth + high / 2, 0]);
+  drawer(g, white, inside, metal, [wide - t * 1.6, high - 0.012, d * 0.7], [left + wide / 2 + t / 4, plinth + high / 2, z - 0.022]);
+  drawer(g, white, inside, metal, [narrow - t * 1.6, high - 0.012, d * 0.66], [w / 2 - narrow / 2 - t / 4, plinth + high / 2, z - 0.022]);
+  // Raised shelf for the television, with two open spaces under it.
+  const long = w * 0.6, from = w / 2 - long;
+  box(g, top, [long, t, d * 0.86], [w / 2 - long / 2, base + bench - t / 2, -0.02]);
+  box(g, dark, [long - t, bench - t, t / 2], [w / 2 - long / 2, base + (bench - t) / 2, -z + t]);
+  for (const x of [from + t / 2, w / 2 - long * 0.46, w / 2 - t / 2]) box(g, face, [t, bench - t, d * 0.86], [x, base + (bench - t) / 2, -0.02]);
   return g;
 }
 
-function bed({ w = 1.6, d = 2, h = 1.12 }, colour) {
-  const g = new Group(), tone = tones[colour] || '#8b8391', cloth = plain(tone, 0.95), seam = plain(mix(tone, -0.35), 1), sheet = plain('#f1f1ef', 0.9);
-  const outer = w + 0.12, length = d + 0.16, rail = 0.36, foot = 0.05, z = length / 2;
-  const channels = (height, atZ, thick, n) => { const step = outer / n; box(g, seam, [outer - 0.02, height - 0.02, thick * 0.6], [0, foot + height / 2, atZ]); for (let i = 0; i < n; i++) box(g, cloth, [step - 0.004, height, thick], [-outer / 2 + step * (i + 0.5), foot + height / 2, atZ], 0.028); };
-  channels(h - foot, -z + 0.05, 0.1, 9);
-  channels(rail, z - 0.045, 0.09, 9);
-  for (const s of [-1, 1]) box(g, cloth, [0.08, rail - 0.04, length - 0.16], [s * (outer / 2 - 0.04), foot + rail / 2 - 0.02, 0], 0.025);
+function bed({ w = 1.6, d = 2, h = 1.14 }) {
+  const g = new Group(), tone = '#67636f', cloth = plain(tone, 0.95), seam = plain(mix(tone, -0.3), 1), white = plain('#e9edf4', 0.9), grey = plain('#8f96a6', 0.95), black = plain('#1f1c1a', 0.8);
+  const outer = w + 0.14, length = d + 0.18, rail = 0.35, foot = 0.04, z = length / 2;
+  // Upright padded panels inside a narrow border.
+  const padded = (width, height, low, atZ, thick, n) => {
+    const edge = 0.028, step = (width - edge * 2) / n;
+    box(g, seam, [width - 0.01, height - 0.01, thick * 0.6], [0, low + height / 2, atZ]);
+    for (let i = 0; i < n; i++) box(g, cloth, [step - 0.004, height - edge * 1.4, thick], [-width / 2 + edge + step * (i + 0.5), low + height / 2 - edge * 0.3, atZ], 0.022);
+    for (const s of [-1, 1]) box(g, cloth, [edge, height, thick * 0.95], [s * (width / 2 - edge / 2), low + height / 2, atZ], 0.01);
+    box(g, cloth, [width, edge, thick * 0.95], [0, low + height - edge / 2, atZ], 0.01);
+  };
+  padded(w + 0.02, h - foot, foot, -z + 0.05, 0.1, 9);
+  padded(outer, rail, foot, z - 0.045, 0.09, 9);
+  for (const s of [-1, 1]) box(g, cloth, [0.08, rail - 0.03, length - 0.16], [s * (outer / 2 - 0.04), foot + rail / 2 - 0.015, 0], 0.02);
   box(g, seam, [outer - 0.1, 0.1, length - 0.14], [0, foot + 0.16, 0]);
-  box(g, sheet, [w - 0.02, 0.24, d - 0.01], [0, foot + 0.33, 0.01], 0.06);
-  for (const s of [-1, 1]) for (const e of [-1, 1]) box(g, plain('#1f1c1a', 0.8), [0.06, foot, 0.06], [s * (outer / 2 - 0.08), foot / 2, e * (z - 0.1)]);
+  // Mattress: white quilted top, grey side.
+  box(g, grey, [w - 0.02, 0.2, d - 0.01], [0, foot + 0.32, 0.01], 0.03);
+  box(g, white, [w - 0.015, 0.06, d - 0.005], [0, foot + 0.445, 0.01], 0.03);
+  for (const s of [-1, 1]) for (const e of [-1, 1]) box(g, black, [0.06, foot, 0.06], [s * (outer / 2 - 0.08), foot / 2, e * (z - 0.1)]);
   return g;
 }
 
-function pipe(inch) {
-  const [a, b] = String(inch || '1/2').split('/').map(Number), thick = (a / (b || 1)) * 0.0127;
-  const g = new Group(), copper = plain('#cb7444', 0.22, 1), r = Math.max(0.0045, thick), rows = Math.max(3, Math.round(0.03 / r) + 1), across = Math.max(5, Math.min(11, Math.round(0.055 / r) + 2));
-  for (let i = 0; i < across; i++) for (let j = 0; j < rows; j++) {
-    const ring = new Mesh(new TorusGeometry(0.19 + i * r * 2.02 + (j % 2) * r * 0.5, r, 10, 84), copper);
-    ring.rotation.x = Math.PI / 2 + Math.sin(i * 3.1 + j * 1.7) * 0.008; ring.rotation.y = Math.cos(i * 2.3 + j) * 0.008;
-    ring.position.y = r + j * r * 1.8; ring.castShadow = ring.receiveShadow = true; g.add(ring);
-  }
-  const R = 0.19 + across * r * 2.02, y = r * 1.1, end = [];
-  for (let i = 0; i <= 8; i++) { const t = 2.3 - i * 0.1; end.push(new Vector3(Math.cos(t) * (R + i * i * 0.0011), y, Math.sin(t) * (R + i * i * 0.0011))); }
-  const tail = new Mesh(new TubeGeometry(new CatmullRomCurve3(end), 40, r, 14), copper), hollow = new Mesh(new TubeGeometry(new CatmullRomCurve3(end), 40, r * 0.84, 14), new MeshStandardMaterial({ color: '#5a2c18', roughness: 0.5, metalness: 0.6, side: DoubleSide }));
-  tail.castShadow = true; g.add(tail, hollow);
-  return g;
-}
+const defaults = { photo: { d: 0.5 }, desk: { w: 1.2, d: 0.6, h: 0.8 }, tv: { w: 1.7, d: 0.4, h: 1.45 }, bed: { w: 1.6, d: 2, h: 1.14 } };
+const makers = { desk, tv, bed };
 
-function sizeBox({ w, d, h }) {
-  const g = new Group();
-  box(g, plain('#e4d6bb', 0.8), [w, h, d], [0, h / 2, 0], Math.min(w, d, h) * 0.03);
-  return g;
-}
-
-const defaults = { wardrobe: { w: 1.5, d: 0.6, h: 2 }, desk: { w: 1.2, d: 0.6, h: 0.78 }, cabinet: { w: 1.2, d: 0.4, h: 0.8 }, tv: { w: 1.7, d: 0.4, h: 1.45 }, bed: { w: 1.6, d: 2, h: 1.12 } };
-const makers = { wardrobe, desk, cabinet, tv, bed, box: sizeBox };
-
-export function makeModel({ shape, size, colour, inch }) {
-  if (shape === 'pipe') return { model: pipe(inch), dims: { w: 0.62, d: 0.62, h: 0.09 } };
+export function makeModel({ shape, size }, faces) {
   const dims = { ...defaults[shape], ...Object.fromEntries(Object.entries(size).filter(([, value]) => value)) };
-  return { model: makers[shape](dims, colour), dims: shape === 'bed' ? { w: dims.w + 0.12, d: dims.d + 0.16, h: dims.h } : dims };
+  if (shape === 'photo') return { model: photoBox(dims, faces), dims };
+  return { model: makers[shape](dims, faces), dims: shape === 'bed' ? { w: dims.w + 0.14, d: dims.d + 0.18, h: dims.h } : dims };
 }
 
-// A plain figure, 1.70 m tall, to judge size against.
+// The same black figure the guide uses, standing flat and always facing the buyer, to judge size against.
 export function makePerson() {
-  const g = new Group(), skin = plain('#a9b5a8', 0.9);
-  const part = (radius, length, x, y, tilt = 0) => { const mesh = new Mesh(new CapsuleGeometry(radius, length, 6, 16), skin); mesh.position.set(x, y, 0); mesh.rotation.z = tilt; mesh.castShadow = true; g.add(mesh); return mesh; };
-  const head = new Mesh(new SphereGeometry(0.105, 24, 18), skin); head.scale.set(0.9, 1.14, 1); head.position.y = 1.58; head.castShadow = true; g.add(head);
-  part(0.045, 0.06, 0, 1.44); const chest = part(0.145, 0.3, 0, 1.18); chest.scale.set(1.18, 1, 0.72); const hips = part(0.135, 0.08, 0, 0.92); hips.scale.set(1.1, 1, 0.75);
-  for (const s of [-1, 1]) { part(0.068, 0.72, s * 0.082, 0.43); part(0.045, 0.52, s * 0.225, 1.08, s * 0.09); }
+  const canvas = document.createElement('canvas'), scale = 6;
+  canvas.width = FIGURE.width * scale; canvas.height = FIGURE.height * scale;
+  const pen = canvas.getContext('2d');
+  pen.scale(scale, scale); pen.fillStyle = '#17231b';
+  for (const path of figure) pen.fill(new Path2D(path));
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  const mesh = new Mesh(new PlaneGeometry(FIGURE.width / 100, FIGURE.height / 100), new MeshBasicMaterial({ map: texture, transparent: true, alphaTest: 0.4, toneMapped: false }));
+  mesh.position.y = FIGURE.height / 200;
+  const g = new Group();
+  g.add(mesh);
   return g;
 }

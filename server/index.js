@@ -430,6 +430,19 @@ app.put('/api/seller/products/:id/images', auth, role('seller'), sellerStore, re
   await discardPhotos(removed);
   res.json({ images });
 });
+// Which photo shows the front and where its four corners are. Sending null takes 3D away again.
+const frontFrom = (value, product) => {
+  if (value === null) return { $unset: { front: 1 } };
+  const points = Array.isArray(value?.points) ? value.points.map(Number) : [];
+  if (points.length !== 8 || points.some(point => !(point >= 0 && point <= 1)) || !product.images.some(image => image.publicId === value.photo)) throw Object.assign(new Error('The corners of the front could not be saved. Mark them again.'), { status: 400 });
+  return { $set: { front: { photo: value.photo, points: points.map(point => Math.round(point * 1e4) / 1e4) } } };
+};
+app.put('/api/seller/products/:id/front', auth, role('seller'), sellerStore, async (req, res) => {
+  const product = mongoose.isValidObjectId(req.params.id) && await Product.findOne({ _id: req.params.id, store: req.store._id }).lean();
+  if (!product) return res.status(404).json({ error: 'Product not found in your store' });
+  try { res.json(await Product.findByIdAndUpdate(product._id, frontFrom(req.body.front, product), { new: true, runValidators: true }).lean()); }
+  catch (error) { res.status(error.status || 500).json({ error: error.status ? error.message : 'Could not save the front' }); }
+});
 app.patch('/api/seller/store', auth, role('seller'), sellerStore, async (req, res) => {
   const text = key => String(req.body[key] ?? '').trim();
   const fields = { name: text('name'), phone: text('phone'), province: text('province'), district: text('district'), description: text('description') };
@@ -522,6 +535,15 @@ app.put('/api/admin/products/:id/images', adminOriginCheck, ...adminOnly, adminM
     await discardPhotos(uploaded);
     adminError(res, error, 'Could not update the photos');
   }
+});
+app.put('/api/admin/products/:id/front', adminOriginCheck, ...adminOnly, adminMutationRateLimit, async (req, res) => {
+  try {
+    const product = mongoose.isValidObjectId(req.params.id) && await Product.findById(req.params.id).lean();
+    if (!product) throw notFound('Listing not found');
+    const update = frontFrom(req.body.front, product);
+    const saved = await auditedChange({ actor: req.user, action: 'product.edit', targetType: 'product', targetId: req.params.id, summary: `${req.body.front ? 'Set' : 'Removed'} the 3D front of ${product.name}`, changes: { front: Boolean(req.body.front) }, mutate: session => Product.findByIdAndUpdate(req.params.id, update, { new: true, runValidators: true, session }).lean().then(value => value || Promise.reject(notFound('Listing not found'))) });
+    res.json({ product: saved });
+  } catch (error) { adminError(res, error, 'Could not save the front'); }
 });
 app.get('/api/seller/products', auth, role('seller'), sellerStore, async (req, res) => res.json({ items: await Product.find({ store: req.store._id }).sort({ createdAt: -1 }).lean() }));
 

@@ -5,7 +5,8 @@ import { api } from './api.js';
 import { LoadFailed, Loading, photoOf, PlaceFields, showPlaceholder } from './components.jsx';
 import { useAuth } from './contexts.jsx';
 import { categories, imageUrl, isPhone, money, shrinkImage } from './data.js';
-import { view3d } from './shapes.js';
+import FrontMarker from './FrontMarker.jsx';
+import { isFront } from './straighten.js';
 
 const MAX_PHOTOS = 8;
 const shareUrl = product => `https://wa.me/?text=${encodeURIComponent(`${product.name}, ${money(product.price)} / ${product.unit}\n${window.location.origin}/products/${product._id}`)}`;
@@ -68,12 +69,13 @@ export function SellerProducts() {
     <Link to="/seller" className="back-link"><ArrowLeft size={14}/> Your shop</Link>
     <div className="page-heading"><h1>Your products</h1><Link className="button-amber" to="/seller/products/new"><Plus size={15}/> Add product</Link></div>
     {arrived?.saved && <div className="basket-notice is-success" role="status"><p><b>“{arrived.saved.name}” {arrived.created ? 'is now on BereProperty.' : 'was updated.'}</b> <Link to={`/products/${arrived.saved._id}`}>See it as a buyer</Link>{arrived.created && <> or <a href={shareUrl(arrived.saved)} target="_blank" rel="noopener noreferrer">share it on WhatsApp</a></>}</p></div>}
+    {arrived?.no3d && <div className="form-error" role="alert">The 3D front was not saved. Open “{arrived.saved.name}” with Edit and save it again.</div>}
     {error && <div className="form-error" role="alert">{error}</div>}
     {state === 'loading' ? <Loading/> : state === 'failed' ? <LoadFailed onRetry={load}/> : products.length ? <div className="seller-listings">{products.map(product => <SellerListing key={product._id} product={product} onRemove={remove}/>)}</div> : <NoListings/>}
   </div>;
 }
 
-export function PhotoPicker({ photos, onChange, max = MAX_PHOTOS, help = `Up to ${MAX_PHOTOS} photos. The main photo is what buyers see first.` }) {
+export function PhotoPicker({ photos, onChange, max = MAX_PHOTOS, help = `Up to ${MAX_PHOTOS} photos. Best order: the whole front, the side, the inside, then close-ups. The main photo is what buyers see first.` }) {
   const previews = useRef([]);
   useEffect(() => () => previews.current.forEach(url => URL.revokeObjectURL(url)), []);
   function add(event) {
@@ -96,15 +98,6 @@ export function PhotoPicker({ photos, onChange, max = MAX_PHOTOS, help = `Up to 
 }
 
 const units = ['piece', 'set', 'box', 'bag', 'roll', 'metre', 'm²', 'kg', 'litre', 'sheet', 'pair', 'day'];
-// Tells the seller what buyers gain from the measurements given so far.
-const sizeHint = form => {
-  const shape = view3d(form)?.shape, { width, depth, height } = form.size;
-  if (!shape) return 'Fill in all three and buyers can check in 3D if it fits their home.';
-  if (shape === 'pipe') return 'Buyers can turn this product in 3D.';
-  if (shape === 'bed') return 'For a bed, give the mattress size. Buyers can turn it in 3D beside a person.';
-  return width && (height || depth) ? 'Buyers can turn this product in 3D, see it beside a person and check if it fits.' : 'Buyers can turn this product in 3D. Add the size so they can check if it fits.';
-};
-
 export function ProductForm({ admin = false }) {
   const { id } = useParams();
   const edit = Boolean(id);
@@ -114,6 +107,8 @@ export function ProductForm({ admin = false }) {
   const [stores, setStores] = useState([]);
   const [form, setForm] = useState({ name: '', description: '', category: '', price: '', unit: 'piece', stock: '', size: {}, ...(admin ? { store: 'bereproperty' } : {}) });
   const [photos, setPhotos] = useState([]);
+  const [front, setFront] = useState(null);
+  const savedFront = useRef(null);
   const original = useRef('');
   const [ready, setReady] = useState(!edit);
   const [error, setError] = useState('');
@@ -127,6 +122,8 @@ export function ProductForm({ admin = false }) {
       const current = (product.images || []).map(image => ({ key: image.publicId, url: image.url, publicId: image.publicId }));
       original.current = current.map(photo => photo.publicId).join();
       setPhotos(current);
+      savedFront.current = product.front ? { key: product.front.photo, points: product.front.points } : null;
+      setFront(savedFront.current);
       setReady(true);
     }).catch(failure => setError(failure.message));
   }, [admin, edit, id]);
@@ -156,7 +153,7 @@ export function ProductForm({ admin = false }) {
         if (order.join() !== original.current) {
           body.append('order', JSON.stringify(order));
           files.forEach(file => body.append('images', file));
-          await api(`${base}/${id}/images`, { method: 'PUT', body });
+          saved = { ...saved, images: (await api(`${base}/${id}/images`, { method: 'PUT', body })).images };
         }
       } else {
         for (const key of ['name', 'description', 'category', 'price', 'unit', 'stock', ...(admin ? ['store'] : [])]) body.append(key, form[key]);
@@ -165,7 +162,11 @@ export function ProductForm({ admin = false }) {
         const result = await api(base, { method: 'POST', body });
         saved = result.product || result;
       }
-      navigate(listPath, { state: { saved: { _id: saved._id, name: saved.name, price: saved.price, unit: saved.unit }, created: !edit } });
+      const place = photos.findIndex(photo => photo.key === front?.key), marked = place >= 0 && isFront(front.points) ? { photo: saved.images[place].publicId, points: front.points } : null;
+      let no3d = false;
+      // The product itself is saved by now, so a problem here must not send the seller back to publish it twice.
+      if (JSON.stringify(marked) !== JSON.stringify(savedFront.current && { photo: savedFront.current.key, points: savedFront.current.points })) await api(`${base}/${saved._id}/front`, { method: 'PUT', body: JSON.stringify({ front: marked }) }).catch(() => { no3d = true; });
+      navigate(listPath, { state: { saved: { _id: saved._id, name: saved.name, price: saved.price, unit: saved.unit }, created: !edit, no3d } });
     } catch (failure) { setError(failure.message); } finally { setBusy(false); }
   }
 
@@ -184,8 +185,9 @@ export function ProductForm({ admin = false }) {
       <label>How many do you have?<input required type="number" inputMode="numeric" min="0" step="1" value={form.stock} onChange={set('stock')}/><small>{form.stock !== '' && Number(form.stock) === 0 ? 'With 0, buyers see “Out of stock” and cannot order.' : 'Buyers cannot order more than this.'}</small></label>
       <fieldset className="size-fields"><legend>Size in cm (optional)</legend>
         <div>{[['width', 'Width'], ['depth', 'Depth'], ['height', 'Height']].map(([side, label]) => <label key={side}>{label}<input type="number" inputMode="decimal" min="1" max="1000" step="0.1" value={form.size[side] ?? ''} onChange={event => setForm({ ...form, size: { ...form.size, [side]: event.target.value } })}/></label>)}</div>
-        <small>{sizeHint(form)}</small>
+        <small>Measure the outside. Buyers see it to scale beside a person and check if it fits.</small>
       </fieldset>
+      <FrontMarker photos={photos} size={form.size} value={front} onChange={setFront}/>
       <label>Description<textarea maxLength="5000" rows="5" value={form.description} onChange={set('description')} placeholder="Size, material, colour, condition, delivery"/></label>
       {error && <div role="alert" className="form-error">{error}</div>}
       <button disabled={busy} className="button-amber">{busy ? 'Saving…' : edit ? 'Save changes' : 'Publish product'} <ArrowRight size={15}/></button>

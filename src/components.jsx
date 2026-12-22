@@ -1,6 +1,6 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {Link,useNavigate,useSearchParams} from 'react-router-dom';
-import {ArrowLeft,ArrowRight,BadgeCheck,Box,Check,Droplets,Flower2,HardHat,Heart,Lightbulb,Package,PanelsTopLeft,Plus,Radio,Search,Shirt,Sofa,Sparkles,Store,Truck,WifiOff,Wind,Wrench} from 'lucide-react';
+import { Armchair, BedDouble, Lamp, Sofa, ArrowLeft, ArrowRight, BadgeCheck, Box, Check, Droplets, Flower2, HardHat, Heart, Lightbulb, Package, PanelsTopLeft, Plus, Radio, Search, Shirt, Sparkles, Store, Truck, WifiOff, Wind, Wrench } from 'lucide-react';
 import * as m from 'motion/react-m';
 import {api} from './api';
 import {useCart} from './contexts';
@@ -26,8 +26,13 @@ export function usePhotoTrack(resetKey){
   const onScroll=event=>{const {scrollLeft,clientWidth}=event.currentTarget;if(clientWidth)setIndex(Math.round(scrollLeft/clientWidth))};
   return {index,go,trackProps:{ref:track,onScroll,className:'photo-track'}};
 }
-export function ProductSkeletons({count=8,view='grid'}){return Array.from({length:count},(_,i)=><article className={`product-skeleton product-${view}`} key={i} aria-hidden="true"><div className="skeleton-image"/><div className="skeleton-copy"><span/><b/><i/><small/></div></article>)}
+const outlines=[Sofa,BedDouble,Lamp,Armchair];
+export function ProductSkeletons({count=8,view='grid'}){return Array.from({length:count},(_,i)=>{const Outline=outlines[i%4];return <article className={`product-skeleton product-${view}`} key={i} aria-hidden="true"><div className="skeleton-image"><Outline size={56} strokeWidth={1.2}/></div><div className="skeleton-copy"><span/><b/><i/><small/></div></article>})}
+// Products already on screen open at once; the rest of the page then fills in.
+export const seenProducts=new Map();
+export const photoReady=event=>{event.currentTarget.dataset.ready=''};
 export function ProductCard({product,view='grid',rise}){
+  seenProducts.set(String(product.id),product);
   const {add,items}=useCart();
   const [saved,setSaved]=useState(()=>readSavedProducts().includes(String(product.id)));
   const {index:imageIndex,go,trackProps}=usePhotoTrack(product.id);
@@ -43,7 +48,7 @@ export function ProductCard({product,view='grid',rise}){
   function addOne(event){flyToBasket(event.currentTarget.closest('.product-card').querySelector('.photo-track')?.children[imageIndex]);add(product)}
   return <m.article className={`product-card product-${view} ${soldOut?'is-sold-out':''}`} {...(rise===undefined?{}:riseIn(rise))}>
     <div className="product-visual" onTouchStart={reach} onPointerEnter={reach} onFocus={reach}>
-      <Link to={`/products/${product.id}`} aria-label={`View ${product.name}`}><div {...trackProps}>{(images.length?images:['']).map((image,i)=>i===0||loadAll?<img key={i} src={imageUrl(image,560)} alt={i===0?product.name:''} draggable={false} loading="lazy" style={{objectPosition:product.imageFocus||undefined}} onError={showPlaceholder}/>:<span key={i}/>)}</div></Link>
+      <Link to={`/products/${product.id}`} aria-label={`View ${product.name}`}><div {...trackProps}>{(images.length?images:['']).map((image,i)=>i===0||loadAll?<img key={i} src={imageUrl(image,560)} alt={i===0?product.name:''} draggable={false} loading="lazy" style={{objectPosition:product.imageFocus||undefined}} onLoad={photoReady} onError={showPlaceholder}/>:<span key={i}/>)}</div></Link>
       {images.length>1&&<><button className="card-gallery-arrow card-gallery-prev" disabled={imageIndex===0} onClick={()=>go(imageIndex-1)} aria-label="Previous product photo"><ArrowLeft size={15}/></button><button className="card-gallery-arrow card-gallery-next" disabled={imageIndex===images.length-1} onClick={()=>go(imageIndex+1)} aria-label="Next product photo"><ArrowRight size={15}/></button><span className="card-photo-count" aria-hidden="true">{imageIndex+1}/{images.length}</span></>}
       <ProductBadge product={product}/>
       {!soldOut&&<button className={`card-add ${inBasket?'is-added':''}`} disabled={inBasket>=product.stock} aria-label={inBasket?`${inBasket} ${product.name} in basket. Add one more`:`Add ${product.name} to basket`} onClick={addOne}>{inBasket?<><Check size={17}/>{inBasket}<span> in basket</span></>:<><Plus size={17}/>Add<span> to basket</span></>}</button>}
@@ -58,14 +63,18 @@ export function ProductCard({product,view='grid',rise}){
 }
 
 // One shared read of the newest listings, used by the header and home page to show only categories and shops that have stock to browse.
-let marketRequest;
+let marketRequest,marketNow;
 const loadMarket=()=>marketRequest||=api('/products?limit=48').then(data=>({items:data.items||[],complete:(data.total||0)<=(data.items||[]).length})).catch(()=>{marketRequest=undefined;return {items:[],complete:false,failed:true}});
 export function useMarket(){
-  const [market,setMarket]=useState({items:[],complete:false,loading:true});
-  useEffect(()=>{let active=true;loadMarket().then(data=>active&&setMarket({...data,loading:false}));return()=>{active=false}},[]);
+  const [market,setMarket]=useState(()=>marketNow||{items:[],complete:false,loading:true});
+  useEffect(()=>{let active=true;loadMarket().then(data=>{if(!data.failed)marketNow={...data,loading:false};if(active)setMarket(marketNow||{...data,loading:false})});return()=>{active=false}},[]);
   return market;
 }
-export function Loading({label='Loading'}){return <div className="loading-state" role="status"><span className="spin" aria-hidden="true">◌</span>{label}</div>}
+// Grey shapes where the content will be, so only that part of the page waits.
+export function Loading({label='Loading',page=false}){return <div className={page?'shell loading-page':'loading-rows'} role="status"><span className="visually-hidden">{label}</span>{page&&<b className="bone is-title" aria-hidden="true"/>}{[0,1,2].map(i=><div className="loading-row" key={i} aria-hidden="true"><i className="bone"/><span><b className="bone"/><b className="bone"/></span></div>)}</div>}
+export function ProductPageSkeleton(){return <div className="shell product-page" role="status"><span className="visually-hidden">Loading product details</span><div className="breadcrumbs" aria-hidden="true"><b className="bone"/></div><div className="product-detail-layout" aria-hidden="true"><div className="product-gallery"><div className="bone stage-bone"><Sofa size={96} strokeWidth={1}/></div></div><section className="product-purchase bone-purchase"><b className="bone"/><b className="bone"/><b className="bone"/><b className="bone"/><b className="bone"/></section></div></div>}
+// Keeps the photo in view while the 3D view is being prepared.
+export function StageWait({photo}){return <span className="stage-wait" role="status"><img src={imageUrl(photo,760)} alt=""/><i aria-hidden="true"/><b>Opening 3D</b></span>}
 export function LoadFailed({onRetry=()=>window.location.reload()}){return <div className="empty-results" role="alert"><WifiOff/><h2>We couldn’t load this</h2><p>Check your internet connection, then try again.</p><button className="button-dark" onClick={onRetry}>Try again</button></div>}
 export function PlaceFields({value,onChange}){
   const known=districts[value.province]||[];
