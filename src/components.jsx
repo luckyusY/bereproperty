@@ -1,0 +1,57 @@
+import React,{useEffect,useId,useRef,useState} from 'react';
+import {Link,useLocation,useNavigate,useSearchParams} from 'react-router-dom';
+import {ArrowLeft,ArrowRight,BadgeCheck,Box,Check,Droplets,Flower2,HardHat,Heart,Lightbulb,Package,PanelsTopLeft,Plus,Radio,Search,Shirt,Sofa,Sparkles,Store,Truck,Wind,Wrench} from 'lucide-react';
+import {api} from './api';
+import {useCart} from './contexts';
+import {categories,demoProducts,imageUrl,money,PLACEHOLDER,slugify} from './data';
+
+export const BERE_SAVED_KEY='bereproperty-saved';
+export function readSavedProducts(){try{let value=localStorage.getItem(BERE_SAVED_KEY);return JSON.parse(value||'[]')}catch{return[]}}
+const categoryIcons=[HardHat,Shirt,Sparkles,Lightbulb,Radio,PanelsTopLeft,Sofa,Flower2,Wind,Package,Droplets,Wrench,Truck];
+export function CategoryIcon({name,size=20}){const Icon=categoryIcons[categories.indexOf(name)]||Package;return <Icon size={size} aria-hidden="true"/>}
+export function showPlaceholder(event){if(!event.currentTarget.src.endsWith(PLACEHOLDER))event.currentTarget.src=PLACEHOLDER}
+
+export const normalizeSearch=value=>value.trim().replace(/\s+/g,' ');
+export function MarketplaceSearch({className='nav-search',label='Search marketplace',placeholder='Search products, categories, suppliers…',category='All'}){const navigate=useNavigate();const location=useLocation();const[params]=useSearchParams();const currentQuery=params.get('q')||'';const[value,setValue]=useState(currentQuery);const routeCategory=categories.find(name=>location.pathname===`/categories/${slugify(name)}`)||'All';const[selectedCategory,setSelectedCategory]=useState(category||routeCategory);const[open,setOpen]=useState(false);const[active,setActive]=useState(-1);const[items,setItems]=useState([]);const[loading,setLoading]=useState(false);const listId=useId();const blurTimer=useRef();const query=normalizeSearch(value);useEffect(()=>setValue(currentQuery),[currentQuery]);useEffect(()=>setSelectedCategory(category&&category!=='All'?category:routeCategory),[category,location.pathname]);useEffect(()=>{if(query.length<2){setItems([]);setLoading(false);return}setItems([]);setLoading(true);let ready=true;const timer=setTimeout(async()=>{try{const data=await api(`/products?q=${encodeURIComponent(query)}&limit=8`);if(ready)setItems(data.items||[])}catch{if(ready){const q=query.toLocaleLowerCase();setItems(demoProducts.filter(p=>normalizeSearch(`${p.name} ${p.category} ${p.seller?.name||''}`).toLocaleLowerCase().includes(q)).slice(0,8))}}finally{if(ready)setLoading(false)}},220);return()=>{ready=false;clearTimeout(timer)}},[query]);const categoriesFound=query.length>=2?categories.filter(name=>name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).slice(0,3):[];const products=items.slice(0,4).map(p=>({kind:'product',title:p.name,detail:`${p.category} · ${money(p.price)}`,to:`/products/${p.id||p._id}`,image:p.image||p.images?.[0]?.url}));const stores=[...new Map(items.map(p=>{const s=p.seller||p.store||{};return[s.slug||slugify(s.name||''),s]}).filter(([key,s])=>key&&s.name)).values()].slice(0,2).map(s=>({kind:'store',title:s.name,detail:[s.district,s.province].filter(Boolean).join(', ')||'Local supplier',to:`/stores/${s.slug||slugify(s.name)}`}));const suggestions=[...products,...categoriesFound.map(name=>({kind:'category',title:name,detail:'Browse category',to:`/categories/${slugify(name)}`})),...stores,{kind:'all',title:`Search all for “${query}”`,detail:'View matching listings',to:'/shop'}];function searchUrl(q=query,cat=selectedCategory){const path=cat==='All'?'/shop':`/categories/${slugify(cat)}`;const next=new URLSearchParams();if(q)next.set('q',q);return `${path}${next.size?`?${next}`:''}`}function go(suggestion){setOpen(false);if(suggestion.kind==='all')navigate(searchUrl());else navigate(suggestion.to)}function submit(e){e.preventDefault();setOpen(false);navigate(searchUrl())}function keyDown(e){if(e.key==='Escape'){setOpen(false);setActive(-1)}else if(e.key==='ArrowDown'&&open&&suggestions.length){e.preventDefault();setActive(i=>(i+1)%suggestions.length)}else if(e.key==='ArrowUp'&&open&&suggestions.length){e.preventDefault();setActive(i=>(i-1+suggestions.length)%suggestions.length)}else if(e.key==='Enter'&&open&&active>=0){e.preventDefault();go(suggestions[active])}}return <form className={`marketplace-search ${className}`} role="search" onSubmit={submit} onBlur={()=>{clearTimeout(blurTimer.current);blurTimer.current=setTimeout(()=>setOpen(false),180)}}><Search className="search-leading-icon" size={17}/><input aria-label={label} role="combobox" aria-autocomplete="list" aria-expanded={open&&query.length>=2} aria-controls={listId} aria-activedescendant={active>=0?`${listId}-${active}`:undefined} placeholder={placeholder} value={value} onChange={e=>{setValue(e.target.value);setOpen(true);setActive(-1)}} onFocus={()=>{clearTimeout(blurTimer.current);if(query.length>=2)setOpen(true)}} onKeyDown={keyDown}/><span className="search-divider"/><select aria-label="Choose category" value={selectedCategory} onChange={e=>setSelectedCategory(e.target.value)}><option>All</option>{categories.map(c=><option key={c}>{c}</option>)}</select><button type="submit" aria-label="Search"><ArrowRight size={17}/><span className="search-button-label">Search</span></button>{open&&query.length>=2&&<div className="search-suggestions" id={listId} role="listbox" aria-label="Search suggestions">{loading&&<div className="search-loading" role="status">Finding matches…</div>}{!loading&&suggestions.map((s,i)=><button type="button" role="option" tabIndex={-1} aria-selected={active===i} id={`${listId}-${i}`} key={`${s.kind}-${s.to}`} className={`search-suggestion ${s.kind==='all'?'search-suggestion-all':''} ${active===i?'is-active':''}`} onMouseDown={e=>e.preventDefault()} onMouseEnter={()=>setActive(i)} onClick={()=>go(s)}>{s.image?<img src={imageUrl(s.image,100)} alt=""/>:<span className="suggestion-icon">{s.kind==='category'?<Box size={16}/>:s.kind==='store'?<Store size={16}/>:<Search size={16}/>}</span>}<span><b>{s.title}</b><small>{s.detail}</small></span>{s.kind==='all'&&<ArrowRight size={15}/>}</button>)}</div>}</form>}
+
+export function ProductSkeletons({count=8,view='grid'}){return Array.from({length:count},(_,i)=><article className={`product-skeleton product-${view}`} key={i} aria-hidden="true"><div className="skeleton-image"/><div className="skeleton-copy"><span/><b/><i/><small/></div></article>)}
+export function ProductCard({product,view='grid'}){
+  const {add,items}=useCart();
+  const [saved,setSaved]=useState(()=>readSavedProducts().includes(String(product.id)));
+  const [imageIndex,setImageIndex]=useState(0);
+  const [touchStart,setTouchStart]=useState(null);
+  const seller=product.seller||product.store||{};
+  const images=(product.images||[]).map(image=>typeof image==='string'?image:image.url).filter(Boolean);
+  if(!images.length&&product.image)images.push(product.image);
+  const inBasket=items.find(item=>String(item.product.id)===String(product.id))?.quantity||0;
+  const soldOut=product.stock<=0;
+  function toggleSave(){const set=new Set(readSavedProducts());const id=String(product.id);set.has(id)?set.delete(id):set.add(id);localStorage.setItem(BERE_SAVED_KEY,JSON.stringify([...set]));setSaved(set.has(id))}
+  function moveImage(direction){setImageIndex(index=>(index+direction+images.length)%images.length)}
+  function endTouch(event){const distance=event.changedTouches[0].clientX-touchStart;if(touchStart!==null&&images.length>1&&Math.abs(distance)>45)moveImage(distance<0?1:-1);setTouchStart(null)}
+  return <article className={`product-card product-${view} ${soldOut?'is-sold-out':''}`}>
+    <div className="product-visual" onTouchStart={e=>setTouchStart(e.touches[0].clientX)} onTouchEnd={endTouch}>
+      <Link to={`/products/${product.id}`} aria-label={`View ${product.name}`}><img src={imageUrl(images[imageIndex],560)} alt={`${product.name}${images.length>1?`, photo ${imageIndex+1} of ${images.length}`:''}`} loading="lazy" style={{objectPosition:product.imageFocus||undefined}} onError={showPlaceholder}/></Link>
+      {images.length>1&&<><button className="card-gallery-arrow card-gallery-prev" onClick={()=>moveImage(-1)} aria-label="Previous product photo"><ArrowLeft size={15}/></button><button className="card-gallery-arrow card-gallery-next" onClick={()=>moveImage(1)} aria-label="Next product photo"><ArrowRight size={15}/></button><span className="card-photo-count" aria-hidden="true">{imageIndex+1}/{images.length}</span></>}
+      {(soldOut||product.stock<4)&&<span className={`stock-pill ${soldOut?'stock-out':'stock-low'}`}>{soldOut?'Out of stock':`Only ${product.stock} left`}</span>}
+      <button className={`save-button ${saved?'is-saved':''}`} aria-pressed={saved} aria-label={`Save ${product.name}`} onClick={toggleSave}><Heart size={17} fill={saved?'currentColor':'none'}/></button>
+    </div>
+    <div className="product-details">
+      <div className="product-price">{money(product.price)} <span>/ {product.unit}</span></div>
+      <Link className="product-title" to={`/products/${product.id}`}>{product.name}</Link>
+      <Link className="card-seller" to={`/stores/${seller.slug||slugify(seller.name||'supplier')}`}><Store size={14} aria-hidden="true"/><b>{seller.name||'Local supplier'}</b>{seller.verified&&<BadgeCheck className="verified-icon" size={15} aria-label="Verified"/>}<span>{seller.district||seller.province||'Rwanda'}</span></Link>
+      <button disabled={soldOut} className={`add-button ${inBasket?'is-added':''}`} aria-label={soldOut?`${product.name} is out of stock`:`Add ${product.name} to basket`} onClick={()=>add(product)}>{soldOut?'Out of stock':inBasket?<><Check size={16}/>{inBasket} in basket</>:<><Plus size={16}/>Add to basket</>}</button>
+    </div>
+  </article>;
+}
+
+// One shared read of the newest listings, used by the header and home page to show only categories and shops that have stock to browse.
+let marketRequest;
+const loadMarket=()=>marketRequest||=api('/products?limit=48').then(data=>({items:data.items||[],complete:(data.total||0)<=(data.items||[]).length})).catch(()=>{marketRequest=undefined;return {items:demoProducts,complete:true}});
+export function useMarket(){
+  const [market,setMarket]=useState({items:[],complete:false,loading:true});
+  useEffect(()=>{let active=true;loadMarket().then(data=>active&&setMarket({...data,loading:false}));return()=>{active=false}},[]);
+  return market;
+}
+export const photoOf=product=>product.image||product.images?.[0]?.url||'';
+export function groupBy(items,keyOf){const groups=new Map();items.forEach(item=>{const key=keyOf(item);if(key)groups.set(key,[...(groups.get(key)||[]),item])});return groups}
+export const byCategory=items=>[...groupBy(items,item=>item.category)].sort((a,b)=>b[1].length-a[1].length);

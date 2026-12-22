@@ -7,7 +7,10 @@ export const categories = [
 export const slugify = value => value.toLowerCase().replace(/&/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 export const supportPhone = '+250 780 675 812';
 export const money = value => `RWF ${new Intl.NumberFormat('en-US').format(value || 0)}`;
-export const imageUrl = (id, width = 760) => id?.startsWith('http') || id?.startsWith('/') ? id : `https://images.unsplash.com/${id || 'photo-1504307651254-35680f356dfd'}?auto=format&fit=crop&w=${width}&q=82`;
+export const PLACEHOLDER = '/images/placeholder.svg';
+const CLOUDINARY = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(?:f_auto,q_auto\/)?/;
+// Cloudinary resizes on request, so phones download a photo sized for the space it fills.
+export const imageUrl = (url, width = 760) => url ? url.replace(CLOUDINARY, `$1f_auto,q_auto,c_limit,w_${width}/`) : PLACEHOLDER;
 export const categoryImage = category => `/images/categories/${slugify(category)}.jpg`;
 export const whatsappUrl = (phone, text) => `https://wa.me/${String(phone || '').replace(/\D/g, '')}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
 

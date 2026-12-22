@@ -1,0 +1,98 @@
+import React from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, MapPin, Store } from 'lucide-react';
+import { byCategory, CategoryIcon, groupBy, photoOf, ProductCard, ProductSkeletons, showPlaceholder, useMarket } from './components.jsx';
+import { categories, imageUrl, money, slugify } from './data.js';
+
+const storeOf = product => product.store || product.seller || {};
+const storeSlug = product => { const store = storeOf(product); return store.slug || slugify(store.name || ''); };
+const listings = count => `${count} ${count === 1 ? 'listing' : 'listings'}`;
+
+// Take one item from each shop in turn, so a shop that has just added many products does not fill the page.
+function mixShops(items) {
+  const queues = [...groupBy(items, storeSlug).values()].map(group => [...group]);
+  const mixed = [];
+  while (queues.some(queue => queue.length)) queues.forEach(queue => queue.length && mixed.push(queue.shift()));
+  return mixed;
+}
+
+function HeroPhoto({ product, large }) {
+  return <Link className="yard-photo" to={`/products/${product.id}`}>
+    <img src={imageUrl(photoOf(product), large ? 900 : 480)} alt={product.name} style={{ objectPosition: product.imageFocus || undefined }} onError={showPlaceholder} fetchPriority={large ? 'high' : undefined}/>
+    <span className="price-tag"><b>{money(product.price)}</b><small>{product.name}</small></span>
+  </Link>;
+}
+
+export default function HomePage() {
+  const { items, complete, loading } = useMarket();
+  const available = items.filter(item => item.stock > 0);
+  const mixed = mixShops(available.length ? available : items);
+  const heroItems = mixed.filter(photoOf).slice(0, 3).reverse();
+  const stocked = byCategory(items);
+  const others = categories.filter(name => !stocked.some(([category]) => category === name));
+  const shops = [...groupBy(items, storeSlug)].slice(0, 6);
+
+  return <>
+    <section className="yard">
+      <div className="shell yard-inner">
+        <div className="yard-copy">
+          <h1>Build what’s <em>next.</em></h1>
+          <p>Furniture, tools and building supplies from shops across Rwanda. Send an order request here, or message the shop on WhatsApp.</p>
+          <div className="yard-actions">
+            <Link className="button-amber" to="/shop">Browse products <ArrowRight size={17}/></Link>
+            <Link className="yard-sell" to="/sign-up?role=seller">Open a shop</Link>
+          </div>
+        </div>
+        <div className={`yard-photos count-${loading ? 3 : heroItems.length}`} aria-busy={loading}>
+          {loading ? [0, 1, 2].map(index => <span className="yard-photo is-loading" key={index}/>) : heroItems.map((product, index) => <HeroPhoto key={product.id} product={product} large={index === 0}/>)}
+        </div>
+      </div>
+    </section>
+
+    <section className="shell home-section">
+      <div className="home-heading"><h2>New products</h2><Link to="/shop" className="text-link">See all products <ArrowRight size={15}/></Link></div>
+      <div className="products-grid">{loading ? <ProductSkeletons count={8}/> : mixed.slice(0, 8).map(product => <ProductCard key={product.id} product={product}/>)}</div>
+    </section>
+
+    <section className="shell home-section">
+      <div className="home-heading"><h2>Shop by category</h2></div>
+      {stocked.length > 0 && <div className="stocked-categories">{stocked.slice(0, 6).map(([name, products]) => {
+        const cover = products.find(photoOf);
+        return <Link className="stocked-category" to={`/categories/${slugify(name)}`} key={name}>
+          <img src={imageUrl(cover && photoOf(cover), 640)} alt="" loading="lazy" style={{ objectPosition: cover?.imageFocus || undefined }} onError={showPlaceholder}/>
+          <span><b>{name}</b><small>{complete ? listings(products.length) : 'View listings'}</small></span><ArrowRight size={18} aria-hidden="true"/>
+        </Link>;
+      })}</div>}
+      <div className="more-categories">
+        <p>More categories</p>
+        <div>{others.map(name => <Link key={name} to={`/categories/${slugify(name)}`}><CategoryIcon name={name} size={17}/>{name}</Link>)}</div>
+      </div>
+    </section>
+
+    {shops.length > 0 && <section className="home-shops"><div className="shell">
+      <div className="home-heading"><h2>Shops selling now</h2></div>
+      <div className="shop-row">{shops.map(([slug, products]) => {
+        const shop = storeOf(products[0]);
+        return <Link className="shop-card" to={`/stores/${slug}`} key={slug}>
+          <span className="shop-photos">{products.filter(photoOf).slice(0, 3).map(product => <img key={product.id} src={imageUrl(photoOf(product), 280)} alt="" loading="lazy" onError={showPlaceholder}/>)}</span>
+          <span className="shop-info"><b>{shop.name}</b><small><MapPin size={13} aria-hidden="true"/>{[shop.district, shop.province].filter(Boolean).join(', ') || 'Rwanda'}</small></span>
+          <span className="shop-go">Visit shop <ArrowRight size={15} aria-hidden="true"/></span>
+        </Link>;
+      })}</div>
+    </div></section>}
+
+    <section className="shell home-section">
+      <div className="home-heading"><h2>How ordering works</h2></div>
+      <ol className="order-steps">
+        <li><b>Choose your products</b><p>Compare price, size and stock, then add what you need to your basket.</p></li>
+        <li><b>Send the request</b><p>Each shop receives its own order. You can also call or WhatsApp the shop directly.</p></li>
+        <li><b>Agree on delivery and payment</b><p>The shop confirms stock, transport and how to pay. Nothing is charged on this site.</p></li>
+      </ol>
+    </section>
+
+    <section className="sell-band"><div className="shell sell-band-inner">
+      <div><h2>Have stock to sell?</h2><p>Open a shop, add your products with photos, and receive orders from buyers across Rwanda.</p></div>
+      <Link className="button-amber" to="/sign-up?role=seller"><Store size={17}/> Open your shop</Link>
+    </div></section>
+  </>;
+}
