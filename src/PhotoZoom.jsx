@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Minus, Plus, X } from 'lucide-react';
+import { photoReady } from './components.jsx';
 import { imageUrl } from './data.js';
 
 const MOST = 4;
@@ -79,7 +80,7 @@ export default function PhotoZoom({ images, start, name, onClose }) {
 
   return <dialog ref={dialog} className="photo-zoom" aria-label={`Photos of ${name}`} data-lenis-prevent onKeyDown={onKeyDown} onCancel={event => { event.preventDefault(); onClose(); }}>
     <div ref={stage} className={`zoom-stage ${near ? 'is-near' : ''}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-      <img key={images[index]} ref={photo} src={imageUrl(images[index], 2000)} alt={`${name}, photo ${index + 1} of ${images.length}`} draggable={false} style={{ backgroundImage: `url("${imageUrl(images[index], 1400)}")` }}/>
+      <img key={images[index]} ref={photo} src={imageUrl(images[index], 2000)} alt={`${name}, photo ${index + 1} of ${images.length}`} draggable={false} onLoad={photoReady} style={{ backgroundImage: `url("${imageUrl(images[index], 1400)}"), url("${imageUrl(images[index], 220)}")` }}/>
     </div>
     <button type="button" className="zoom-close" onClick={onClose} aria-label="Close"><X size={22}/></button>
     <div className="zoom-bar">
