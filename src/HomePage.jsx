@@ -112,6 +112,7 @@ export default function HomePage() {
         <li><b>Order on WhatsApp</b><p>One tap sends your list to the shop. No account needed. You can also call.</p></li>
         <li><b>Agree on delivery and payment</b><p>The shop confirms stock, transport and how to pay. Nothing is charged on this site.</p></li>
       </ol></div>
+      <button type="button" className="button-outline show-me" onClick={() => window.dispatchEvent(new Event('bere-show-me'))}>Show me how <ArrowRight size={16}/></button>
     </section>
 
     <section className="sell-band"><m.div {...riseIn()} className="shell sell-band-inner">

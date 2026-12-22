@@ -4,6 +4,8 @@ import { ArrowRight, Check, Heart, MapPin, MessageCircle, Minus, PackageCheck, P
 import { api } from './api.js';
 import { groupBy, LoadFailed, Loading, photoOf, PlaceFields, ProductCard, ProductSkeletons, readSavedProducts, showPlaceholder } from './components.jsx';
 import { useAuth, useCart } from './contexts.jsx';
+import { BuyingSteps } from './Guide.jsx';
+import { noteOrder } from './guide.js';
 import { isLow, imageUrl, isPhone, money, slugify, supportPhone, telUrl, whatsappUrl } from './data.js';
 
 const shopOf = product => product.store?.name ? product.store : product.seller || {};
@@ -16,10 +18,28 @@ function orderMessage(shop, items) {
   return `Hello ${shop.name || 'there'}, I’d like to order from BereProperty:\n\n${lines.join('\n')}\n\nTotal: ${money(totalOf(items))}\n\nPlease confirm stock, delivery and how to pay.`;
 }
 
+const orderFor = items => { const shop = shopOf(items[0].product); return { shop, url: whatsappUrl(shop.phone || supportPhone, orderMessage(shop, items)) }; };
+
+// On a long basket the order button starts below the screen, so a copy waits at the bottom until the real one is in view.
+function OrderBar({ items }) {
+  const [hidden, setHidden] = useState(true);
+  const { shop, url } = orderFor(items);
+  useEffect(() => {
+    const button = document.querySelector('.basket-shop .button-whatsapp');
+    if (!button) return;
+    const observer = new IntersectionObserver(([entry]) => setHidden(entry.isIntersecting || entry.boundingClientRect.top < 0));
+    observer.observe(button);
+    return () => observer.disconnect();
+  }, [items.length]);
+  return <div className={`mobile-purchase-bar basket-bar ${hidden ? 'is-hidden' : ''}`} inert={hidden}>
+    <div className="mobile-purchase-total"><small>{shop.name}</small><b>{money(totalOf(items))}</b></div>
+    <a className="button-whatsapp" href={url} target="_blank" rel="noopener noreferrer" onClick={() => noteOrder({ shop, items, url })}><MessageCircle size={18}/> Order on WhatsApp</a>
+  </div>;
+}
+
 function BasketShop({ items }) {
   const cart = useCart();
-  const [opened, setOpened] = useState(false);
-  const shop = shopOf(items[0].product);
+  const { shop, url } = orderFor(items);
   return <section className="basket-shop" aria-label={shop.name}>
     <header><Link to={`/stores/${shopKey(items[0])}`}><Store size={17} aria-hidden="true"/><b>{shop.name || 'Local supplier'}</b></Link><small><MapPin size={13} aria-hidden="true"/>{shop.district || shop.province || 'Rwanda'}</small></header>
     {items.map(({ product, quantity }) => <article className="basket-item" key={product.id}>
@@ -38,10 +58,9 @@ function BasketShop({ items }) {
     </article>)}
     <footer>
       <span>Total for this shop <b>{money(totalOf(items))}</b></span>
-      <a className="button-whatsapp" href={whatsappUrl(shop.phone || supportPhone, orderMessage(shop, items))} target="_blank" rel="noopener noreferrer" onClick={() => setOpened(true)}><MessageCircle size={18}/> Order on WhatsApp</a>
+      <a className="button-whatsapp" href={url} target="_blank" rel="noopener noreferrer" onClick={() => noteOrder({ shop, items, url })}><MessageCircle size={18}/> Order on WhatsApp</a>
       <small className="basket-hold">Your basket does not hold stock. The shop confirms it when you order.</small>
     </footer>
-    {opened && <div className="basket-sent" role="status"><span>Did you send the message to {shop.name || 'the shop'}?</span><button onClick={() => items.forEach(({ product }) => cart.remove(product.id))}><Check size={15}/> Yes, clear these items</button></div>}
   </section>;
 }
 
@@ -59,7 +78,7 @@ export function CartPage() {
   const shops = [...groupBy(cart.items, shopKey).entries()];
   const canRequest = !user || user.role === 'buyer';
   return <div className="shell cart-page">
-    <div className="basket-heading"><h1>Your basket</h1><p>{plural(cart.count, 'item')} from {plural(shops.length, 'shop')}{shops.length > 1 && '. Each shop gets its own order.'}</p></div>
+    <div className="basket-heading"><h1>Your basket</h1><p>{plural(cart.count, 'item')} from {plural(shops.length, 'shop')}{shops.length > 1 && '. Each shop gets its own order.'}</p><BuyingSteps done={2}/></div>
     {notice}
     <div className="basket-layout">
       <div>{shops.map(([key, items]) => <BasketShop key={key} items={items}/>)}</div>
@@ -70,6 +89,7 @@ export function CartPage() {
         {canRequest && <div className="basket-request"><b>Prefer not to use WhatsApp?</b><p>Send the order through your BereProperty account and follow the reply there.</p><Link className="button-outline" to="/checkout">Send order request <ArrowRight size={15}/></Link></div>}
       </aside>
     </div>
+    <OrderBar items={shops[0][1]}/>
   </div>;
 }
 

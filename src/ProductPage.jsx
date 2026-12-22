@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, BadgeCheck, Check, MapPin, MessageCircle, Minus,
 import { api } from './api.js';
 import { flyToBasket } from './motion.jsx';
 import { useCart } from './contexts.jsx';
+import { noteOrder } from './guide.js';
 import { Cube } from './ProductBadge.jsx';
 import { LoadFailed, Loading, ProductCard, showPlaceholder, useMarket, usePhotoTrack } from './components.jsx';
 import { imageUrl, isLow, money, slugify, supportPhone, telUrl, whatsappUrl } from './data.js';
@@ -126,6 +127,7 @@ export default function ProductPage() {
     flyToBasket(document.querySelectorAll('.product-image-stage .product-main-image')[imageIndex], document.querySelector('.view3d-stage'), imageUrl(photosOf(product)[0], 220));
     add(product, quantity);
   }
+  function orderNow() { if (inStock) noteOrder({ shop: store, items: [{ product, quantity }], url: orderUrl }); }
   function updateQuantity(value) { setQuantity(inStock ? Math.max(1, Math.min(product.stock, Number(value) || 1)) : 1); }
   async function share() {
     const link = { title: product.name, text: `${product.name} — ${money(product.price)}`, url: window.location.href };
@@ -150,7 +152,7 @@ export default function ProductPage() {
           <button aria-label="Increase quantity" disabled={quantity >= product.stock || !inStock} onClick={() => updateQuantity(quantity + 1)}><Plus size={14}/></button>
         </div></label>
         <button ref={buyRef} className="button-amber purchase-button" disabled={!inStock} onClick={addToBasket}><ShoppingBag size={17}/> Add to basket <span>{money(product.price * quantity)}</span></button>
-        {store.phone && <a className="button-whatsapp contact-seller" href={orderUrl} target="_blank" rel="noopener noreferrer"><MessageCircle size={16}/> {inStock ? 'Order on WhatsApp' : 'Ask when it is back'}</a>}
+        {store.phone && <a className="button-whatsapp contact-seller" href={orderUrl} target="_blank" rel="noopener noreferrer" onClick={orderNow}><MessageCircle size={16}/> {inStock ? 'Order on WhatsApp' : 'Ask when it is back'}</a>}
         <a className="button-outline contact-seller" href={store.phone ? telUrl(store.phone) : whatsappUrl(supportPhone, `Hello BereProperty, I have a question about “${product.name}”.`)}><Phone size={15}/> {store.phone ? 'Call the shop' : 'Ask BereProperty'}</a>
         <div className="buyer-promise"><ShieldCheck size={17}/><span><b>Pay the shop, not this site</b><small>Agree on stock, delivery and payment with the shop before you pay.</small></span></div>
         <div className="purchase-about">
@@ -161,7 +163,7 @@ export default function ProductPage() {
     </div>
     <div className={`mobile-purchase-bar ${barHidden ? 'is-hidden' : ''}`} inert={barHidden}>
       <div className="mobile-purchase-total"><small>{quantity} × {product.unit} · Total</small><b>{money(product.price * quantity)}</b></div>
-      {store.phone && inStock && <a className="mobile-whatsapp" href={orderUrl} target="_blank" rel="noopener noreferrer" aria-label="Order on WhatsApp"><MessageCircle size={21}/></a>}
+      {store.phone && inStock && <a className="mobile-whatsapp" href={orderUrl} target="_blank" rel="noopener noreferrer" onClick={orderNow} aria-label="Order on WhatsApp"><MessageCircle size={21}/></a>}
       <button className="button-amber" disabled={!inStock} onClick={addToBasket}><ShoppingBag size={16}/>{inStock ? 'Add to basket' : 'Out of stock'}</button>
     </div>
     <section className="product-lower-grid">

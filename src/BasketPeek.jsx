@@ -7,6 +7,8 @@ import { useCart } from './contexts.jsx';
 import { CountBadge } from './motion.jsx';
 import { showPlaceholder } from './components.jsx';
 import { imageUrl, isLow, money } from './data.js';
+import { BuyingSteps } from './Guide.jsx';
+import { popup } from './guide.js';
 
 const LAST_USED = 'bereproperty-basket-at';
 const LAST_REMINDED = 'bereproperty-basket-reminded';
@@ -63,7 +65,7 @@ export function BasketLink() {
   useEffect(() => {
     if (!lastAdded) return;
     stamp(LAST_USED);
-    const wait = setTimeout(() => { if (latest.current.quiet) return; setPanel({ mood: 'adding', ...lastAdded }); closeSoon(7); }, 480);
+    const wait = setTimeout(() => { if (latest.current.quiet || popup.open === 'guide') return; setPanel({ mood: 'adding', ...lastAdded }); closeSoon(7); }, 480);
     return () => clearTimeout(wait);
   }, [lastAdded]);
 
@@ -76,7 +78,7 @@ export function BasketLink() {
       const changes = await refresh().catch(() => []);
       setTimeout(() => {
         const { items: left, quiet: busy, panel: open } = latest.current;
-        if (busy || open || !left.length) return;
+        if (busy || open || popup.open || !left.length) return;
         stamp(LAST_REMINDED); stamp(LAST_USED);
         setPanel({ mood: 'waiting', product: (left.find(item => isLow(item.product)) || left[0]).product, changes, at: Date.now() });
         closeSoon(15);
@@ -92,6 +94,7 @@ export function BasketLink() {
     return () => clearTimeout(wait);
   }, [count, quiet, calling]);
 
+  useEffect(() => { document.body.classList.toggle('has-basket-peek', Boolean(panel)); if (panel) popup.open = 'basket'; else if (popup.open === 'basket') popup.open = ''; }, [panel]);
   useEffect(() => {
     if (!panel) return;
     const onKey = event => { if (event.key === 'Escape') close(); };
@@ -115,7 +118,8 @@ export function BasketLink() {
           <p className="basket-peek-total">{countOf(count)} <b>{money(subtotal)}</b></p>
         </div>
         <button type="button" className="basket-peek-close" onClick={close} aria-label="Close"><X size={19}/></button>
-        <div className="basket-peek-actions"><Link className="button-amber" to="/cart" onClick={close}>See basket <ArrowRight size={17}/></Link><button type="button" onClick={close}>Keep looking</button></div>
+        <BuyingSteps done={2}/>
+        <div className="basket-peek-actions"><Link className="button-amber" to="/cart" onClick={close}>Order now <ArrowRight size={17}/></Link><button type="button" onClick={close}>Keep looking</button></div>
       </m.section>}
     </AnimatePresence>
   </div>;
