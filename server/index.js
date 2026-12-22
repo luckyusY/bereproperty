@@ -97,6 +97,7 @@ const sellerStore = async (req, res, next) => {
   next();
 };
 const productCard = p => ({ ...p, id: p._id, store: p.store, seller: p.store && typeof p.store === 'object' ? { name: p.store.name, slug: p.store.slug, province: p.store.province, district: p.store.district, phone: p.store.phone, verified: p.store.verified } : undefined, image: p.images?.[0]?.url || '' });
+const isPhone = value => /^\d{9,15}$/.test(String(value ?? '').replace(/[\s()+.-]/g, ''));
 const slugify = value => value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'bereproperty-api', database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected', uploads: isCloudinaryReady ? 'configured' : 'not-configured' }));
@@ -124,6 +125,7 @@ app.post('/api/auth/register', authRateLimit, async (req, res) => {
     if (!name || !email || !password || !['buyer', 'seller'].includes(accountRole)) return res.status(400).json({ error: 'Name, email, password, and buyer/seller account type are required' });
     if (String(password).length < 10) return res.status(400).json({ error: 'Password must be at least 10 characters' });
     if (accountRole === 'seller' && (!storeInput?.name || !storeInput?.province)) return res.status(400).json({ error: 'Store name and province are required for seller accounts' });
+    if (accountRole === 'seller' && !isPhone(phone || storeInput.phone)) return res.status(400).json({ error: 'Enter a phone number so buyers can reach your store' });
     const hash = await bcrypt.hash(password, 12);
     let user, store = null;
     if (accountRole === 'seller') {
@@ -309,15 +311,14 @@ app.get('/api/products', async (req, res) => {
     }
     if (minPrice || maxPrice) filter.price = { ...(minPrice ? { $gte: Number(minPrice) } : {}), ...(maxPrice ? { $lte: Number(maxPrice) } : {}) };
     if (normalizedQuery) {
-      const escapedQuery = normalizedQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const supplierIds = await Store.find({ name: new RegExp(escapedQuery, 'i'), isActive: true }).distinct('_id');
-      filter.$or = [{ $text: { $search: normalizedQuery } }, { store: { $in: supplierIds } }];
+      // Every word must appear somewhere in the listing or its shop name. Part words match, and "pipes" also finds "pipe".
+      const words = normalizedQuery.split(' ').slice(0, 8).map(word => new RegExp((word.length > 3 ? word.replace(/s$/i, '') : word).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'));
+      filter.$and = await Promise.all(words.map(async word => ({ $or: [{ name: word }, { category: word }, { description: word }, { store: { $in: await Store.find({ name: word, isActive: true }).distinct('_id') } }] })));
     }
     const safeLimit = Math.max(1, Math.min(48, Number(limit) || 24));
     const currentPage = Math.max(1, Number(page) || 1);
     let query = Product.find(filter).populate('store', 'name slug province district phone verified');
-    if (normalizedQuery) query = query.select({ score: { $meta: 'textScore' } }).sort({ score: { $meta: 'textScore' } });
-    else if (sort === 'price-asc') query = query.sort({ price: 1 });
+    if (sort === 'price-asc') query = query.sort({ price: 1 });
     else if (sort === 'price-desc') query = query.sort({ price: -1 });
     else if (sort === 'rating') query = query.sort({ rating: -1 });
     else query = query.sort({ createdAt: -1 });
@@ -350,6 +351,41 @@ app.patch('/api/seller/products/:id', auth, role('seller'), sellerStore, async (
   const product = await Product.findOneAndUpdate({ _id: req.params.id, store: req.store._id }, update, { new: true, runValidators: true });
   if (!product) return res.status(404).json({ error: 'Product not found in your store' });
   res.json(product);
+});
+// body.order lists the photos in display order: the publicId of each one to keep, and "new" where the next uploaded file goes.
+const arrangePhotos = async (product, req) => {
+  const files = req.files || [];
+  let order;
+  try { order = JSON.parse(req.body.order); } catch { order = null; }
+  const kept = Array.isArray(order) ? order.filter(entry => entry !== 'new') : [];
+  if (!Array.isArray(order) || order.length > 8 || order.length - kept.length !== files.length || new Set(kept).size !== kept.length || kept.some(id => !product.images.some(image => image.publicId === id))) throw Object.assign(new Error('The photos could not be arranged. Reload the page and try again.'), { status: 400 });
+  const results = await Promise.allSettled(files.map(file => uploadImage(file.buffer)));
+  const uploaded = results.filter(result => result.status === 'fulfilled').map(result => ({ url: result.value.secure_url, publicId: result.value.public_id }));
+  if (uploaded.length !== results.length) {
+    await discardPhotos(uploaded);
+    throw Object.assign(new Error('A photo could not be uploaded. Use JPG, PNG or WebP photos.'), { status: 400 });
+  }
+  const queue = [...uploaded];
+  const images = order.map(entry => entry === 'new' ? queue.shift() : product.images.find(image => image.publicId === entry));
+  return { images, uploaded, removed: product.images.filter(image => !kept.includes(image.publicId)) };
+};
+const discardPhotos = images => Promise.all(images.map(image => cloudinary.uploader.destroy(image.publicId).catch(() => null)));
+app.put('/api/seller/products/:id/images', auth, role('seller'), sellerStore, requireUploadConfig, upload.array('images', 8), async (req, res) => {
+  const product = mongoose.isValidObjectId(req.params.id) && await Product.findOne({ _id: req.params.id, store: req.store._id }).lean();
+  if (!product) return res.status(404).json({ error: 'Product not found in your store' });
+  const { images, uploaded, removed } = await arrangePhotos(product, req);
+  try { await Product.updateOne({ _id: product._id, store: req.store._id }, { images }, { runValidators: true }); }
+  catch (error) { await discardPhotos(uploaded); throw error; }
+  await discardPhotos(removed);
+  res.json({ images });
+});
+app.patch('/api/seller/store', auth, role('seller'), sellerStore, async (req, res) => {
+  const text = key => String(req.body[key] ?? '').trim();
+  const fields = { name: text('name'), phone: text('phone'), province: text('province'), district: text('district'), description: text('description') };
+  if (!fields.name || !fields.province || !fields.district) return res.status(400).json({ error: 'Store name, province and district are required' });
+  if (!isPhone(fields.phone)) return res.status(400).json({ error: 'Enter a phone number so buyers can reach your store' });
+  if (fields.name.length > 120 || fields.description.length > 2000) return res.status(400).json({ error: 'The store name or introduction is too long' });
+  res.json({ store: await Store.findByIdAndUpdate(req.store._id, fields, { new: true, runValidators: true }).lean() });
 });
 app.delete('/api/seller/products/:id', auth, role('seller'), sellerStore, async (req, res) => {
   const product = await Product.findOneAndUpdate({ _id: req.params.id, store: req.store._id }, { isActive: false }, { new: true });
@@ -399,6 +435,22 @@ app.patch('/api/admin/products/:id', adminOriginCheck, ...adminOnly, adminMutati
     res.json({ product });
   } catch (error) { adminError(res, error, 'Could not update listing'); }
 });
+app.put('/api/admin/products/:id/images', adminOriginCheck, ...adminOnly, adminMutationRateLimit, requireUploadConfig, upload.array('images', 8), async (req, res) => {
+  let uploaded = [];
+  try {
+    const product = mongoose.isValidObjectId(req.params.id) && await Product.findById(req.params.id).lean();
+    if (!product) throw notFound('Listing not found');
+    const photos = await arrangePhotos(product, req);
+    uploaded = photos.uploaded;
+    await auditedChange({ actor: req.user, action: 'product.edit', targetType: 'product', targetId: req.params.id, summary: `Changed the photos of ${product.name}`, changes: { added: photos.uploaded.length, removed: photos.removed.length }, mutate: session => Product.findByIdAndUpdate(req.params.id, { images: photos.images }, { new: true, runValidators: true, session }).lean().then(value => value || Promise.reject(notFound('Listing not found'))) });
+    uploaded = [];
+    await discardPhotos(photos.removed);
+    res.json({ images: photos.images });
+  } catch (error) {
+    await discardPhotos(uploaded);
+    adminError(res, error, 'Could not update the photos');
+  }
+});
 app.get('/api/seller/products', auth, role('seller'), sellerStore, async (req, res) => res.json({ items: await Product.find({ store: req.store._id }).sort({ createdAt: -1 }).lean() }));
 
 const populatedCart = async userId => {
@@ -433,6 +485,8 @@ app.post('/api/cart/merge', auth, role('buyer'), async (req, res) => {
 app.post('/api/orders', auth, role('buyer'), async (req, res) => {
   const { items, delivery } = req.body;
   if (!Array.isArray(items) || !items.length || !delivery?.province || !delivery?.district) return res.status(400).json({ error: 'Add items and delivery province/district to place an order request' });
+  const phone = String(delivery.phone || req.user.phone || '').trim();
+  if (!isPhone(phone)) return res.status(400).json({ error: 'Enter a phone number so the supplier can reach you' });
   const quantities = new Map();
   for (const item of items) {
     if (!mongoose.isValidObjectId(item.productId) || !Number.isInteger(Number(item.quantity)) || Number(item.quantity) < 1 || Number(item.quantity) > 999) return res.status(400).json({ error: 'One or more basket items are invalid' });
@@ -459,7 +513,7 @@ app.post('/api/orders', auth, role('buyer'), async (req, res) => {
         const [order] = await Order.create([{
           orderNumber: `TB-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
           buyer: req.user._id, store: group.store, items: group.items,
-          delivery: { province: delivery.province, district: delivery.district, address: delivery.address || '', notes: delivery.notes || '', phone: req.user.phone || '' },
+          delivery: { province: delivery.province, district: delivery.district, address: delivery.address || '', notes: delivery.notes || '', phone },
           subtotal: group.subtotal, paymentStatus: 'pending_manual', status: 'requested',
         }], { session });
         orders.push(order);

@@ -13,7 +13,7 @@ export function AuthProvider({ children }) {
   const login = useCallback(async (email, password) => { const result = await api('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }); setUser(result.user); setStore(result.store || null); return result; }, []);
   const register = useCallback(async payload => { const result = await api('/auth/register', { method: 'POST', body: JSON.stringify(payload) }); setUser(result.user); setStore(result.store || null); return result; }, []);
   const logout = useCallback(async () => { await api('/auth/logout', { method: 'POST' }).catch(() => {}); setUser(null); setStore(null); }, []);
-  const value = useMemo(() => ({ user, store, loading, login, register, logout }), [user, store, loading, login, register, logout]);
+  const value = useMemo(() => ({ user, store, setStore, loading, login, register, logout }), [user, store, loading, login, register, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
@@ -30,6 +30,7 @@ export function CartProvider({ children }) {
   const { user } = useAuth();
   const [items, setItems] = useState(readGuest);
   const [accountCartReady, setAccountCartReady] = useState(false);
+  const [settledFor, setSettledFor] = useState(null);
   const syncedUser = useRef(null);
   const latestItems = useRef(items);
 
@@ -44,8 +45,8 @@ export function CartProvider({ children }) {
       const mergeItems = [...guest, ...carry];
       if (guest.length) localStorage.removeItem(GUEST_CART_KEY);
       api('/cart/merge', { method: 'POST', body: JSON.stringify({ items: mergeItems.map(({ product, quantity }) => ({ productId: product.id, quantity })) }) })
-        .then(data => { if (active) { syncedUser.current = user.id; setItems(toCartItems(data.items)); setAccountCartReady(true); } })
-        .catch(() => { if (active) { if (mergeItems.length) localStorage.setItem(GUEST_CART_KEY, JSON.stringify(mergeItems)); setAccountCartReady(true); } });
+        .then(data => { if (active) { syncedUser.current = user.id; setItems(toCartItems(data.items)); setAccountCartReady(true); setSettledFor(user.id); } })
+        .catch(() => { if (active) { if (mergeItems.length) localStorage.setItem(GUEST_CART_KEY, JSON.stringify(mergeItems)); setAccountCartReady(true); setSettledFor(user.id); } });
     } else {
       if (user?.role === 'seller' || user?.role === 'admin') { setItems([]); syncedUser.current = null; }
       if (!user) syncedUser.current = null;
@@ -69,8 +70,26 @@ export function CartProvider({ children }) {
   }), []);
   const setQuantity = useCallback((productId, quantity) => setItems(current => quantity < 1 ? current.filter(item => String(item.product.id) !== String(productId)) : current.map(item => String(item.product.id) === String(productId) ? { ...item, quantity: Math.min(item.product.stock || 999, quantity) } : item)), []);
   const remove = useCallback(productId => setItems(current => current.filter(item => String(item.product.id) !== String(productId))), []);
+  // Brings prices, stock and shop contacts up to date and returns a sentence for each change the buyer should know about.
+  const refresh = useCallback(async () => {
+    const latest = new Map(await Promise.all(latestItems.current.map(async ({ product }) => [String(product.id), await api(`/products/${product.id}`).catch(error => error.status === 404 ? null : product)])));
+    const changes = [];
+    for (const { product, quantity } of latestItems.current) {
+      const now = latest.get(String(product.id));
+      if (!now || now.stock < 1) changes.push(`${product.name} is no longer available, so it was removed.`);
+      else {
+        if (now.price !== product.price) changes.push(`The price of ${product.name} is now RWF ${now.price.toLocaleString('en-US')}.`);
+        if (now.stock < quantity) changes.push(`Only ${now.stock} of ${product.name} left, so the quantity was lowered.`);
+      }
+    }
+    setItems(current => current.flatMap(item => {
+      const now = latest.has(String(item.product.id)) ? latest.get(String(item.product.id)) : item.product;
+      return now && now.stock > 0 ? [{ product: now, quantity: Math.min(now.stock, item.quantity) }] : [];
+    }));
+    return changes;
+  }, []);
   const clear = useCallback(() => { setItems([]); localStorage.removeItem(GUEST_CART_KEY); }, []);
-  const value = useMemo(() => ({ items, add, setQuantity, remove, clear, count: items.reduce((sum, item) => sum + item.quantity, 0), subtotal: items.reduce((sum, item) => sum + item.product.price * item.quantity, 0) }), [items, add, setQuantity, remove, clear]);
+  const value = useMemo(() => ({ items, ready: user?.role !== 'buyer' || settledFor === user.id, add, setQuantity, remove, refresh, clear, count: items.reduce((sum, item) => sum + item.quantity, 0), subtotal: items.reduce((sum, item) => sum + item.product.price * item.quantity, 0) }), [items, user, settledFor, add, setQuantity, remove, refresh, clear]);
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
 

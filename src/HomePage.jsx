@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, MapPin, Store } from 'lucide-react';
-import { byCategory, CategoryIcon, groupBy, photoOf, ProductCard, ProductSkeletons, showPlaceholder, useMarket } from './components.jsx';
+import { byCategory, CategoryIcon, groupBy, LoadFailed, photoOf, ProductCard, ProductSkeletons, showPlaceholder, useMarket } from './components.jsx';
 import { categories, imageUrl, money, slugify } from './data.js';
 
 const storeOf = product => product.store || product.seller || {};
@@ -24,7 +24,7 @@ function HeroPhoto({ product, large }) {
 }
 
 export default function HomePage() {
-  const { items, complete, loading } = useMarket();
+  const { items, complete, loading, failed } = useMarket();
   const available = items.filter(item => item.stock > 0);
   const mixed = mixShops(available.length ? available : items);
   const heroItems = mixed.filter(photoOf).slice(0, 3).reverse();
@@ -37,21 +37,21 @@ export default function HomePage() {
       <div className="shell yard-inner">
         <div className="yard-copy">
           <h1>Build what’s <em>next.</em></h1>
-          <p>Furniture, tools and building supplies from shops across Rwanda. Send an order request here, or message the shop on WhatsApp.</p>
+          <p>Furniture, tools and building supplies from shops across Rwanda. Fill your basket and order on WhatsApp. No account needed.</p>
           <div className="yard-actions">
             <Link className="button-amber" to="/shop">Browse products <ArrowRight size={17}/></Link>
             <Link className="yard-sell" to="/sign-up?role=seller">Open a shop</Link>
           </div>
         </div>
-        <div className={`yard-photos count-${loading ? 3 : heroItems.length}`} aria-busy={loading}>
+        {!failed && <div className={`yard-photos count-${loading ? 3 : heroItems.length}`} aria-busy={loading}>
           {loading ? [0, 1, 2].map(index => <span className="yard-photo is-loading" key={index}/>) : heroItems.map((product, index) => <HeroPhoto key={product.id} product={product} large={index === 0}/>)}
-        </div>
+        </div>}
       </div>
     </section>
 
     <section className="shell home-section">
       <div className="home-heading"><h2>New products</h2><Link to="/shop" className="text-link">See all products <ArrowRight size={15}/></Link></div>
-      <div className="products-grid">{loading ? <ProductSkeletons count={8}/> : mixed.slice(0, 8).map(product => <ProductCard key={product.id} product={product}/>)}</div>
+      {failed ? <LoadFailed/> : <div className="products-grid">{loading ? <ProductSkeletons count={8}/> : mixed.slice(0, 8).map(product => <ProductCard key={product.id} product={product}/>)}</div>}
     </section>
 
     <section className="shell home-section">
@@ -85,7 +85,7 @@ export default function HomePage() {
       <div className="home-heading"><h2>How ordering works</h2></div>
       <ol className="order-steps">
         <li><b>Choose your products</b><p>Compare price, size and stock, then add what you need to your basket.</p></li>
-        <li><b>Send the request</b><p>Each shop receives its own order. You can also call or WhatsApp the shop directly.</p></li>
+        <li><b>Order on WhatsApp</b><p>One tap sends your list to the shop. No account needed. You can also call.</p></li>
         <li><b>Agree on delivery and payment</b><p>The shop confirms stock, transport and how to pay. Nothing is charged on this site.</p></li>
       </ol>
     </section>

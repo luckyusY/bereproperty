@@ -12,7 +12,18 @@ const CLOUDINARY = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(?:
 // Cloudinary resizes on request, so phones download a photo sized for the space it fills.
 export const imageUrl = (url, width = 760) => url ? url.replace(CLOUDINARY, `$1f_auto,q_auto,c_limit,w_${width}/`) : PLACEHOLDER;
 export const categoryImage = category => `/images/categories/${slugify(category)}.jpg`;
-export const whatsappUrl = (phone, text) => `https://wa.me/${String(phone || '').replace(/\D/g, '')}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
+export const districts = {
+  'Kigali City': ['Gasabo', 'Kicukiro', 'Nyarugenge'],
+  'Eastern Province': ['Bugesera', 'Gatsibo', 'Kayonza', 'Kirehe', 'Ngoma', 'Nyagatare', 'Rwamagana'],
+  'Northern Province': ['Burera', 'Gakenke', 'Gicumbi', 'Musanze', 'Rulindo'],
+  'Southern Province': ['Gisagara', 'Huye', 'Kamonyi', 'Muhanga', 'Nyamagabe', 'Nyanza', 'Nyaruguru', 'Ruhango'],
+  'Western Province': ['Karongi', 'Ngororero', 'Nyabihu', 'Nyamasheke', 'Rubavu', 'Rusizi', 'Rutsiro'],
+};
+export const isPhone = value => /^\d{9,15}$/.test(String(value ?? '').replace(/[\s()+.-]/g, ''));
+// Numbers are often typed the local way (078…), which WhatsApp only opens with the country code.
+const fullPhone = phone => String(phone || '').replace(/\D/g, '').replace(/^00/, '').replace(/^0?(7\d{8})$/, '250$1');
+export const telUrl = phone => `tel:+${fullPhone(phone)}`;
+export const whatsappUrl = (phone, text) => `https://wa.me/${fullPhone(phone)}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
 
 const bere = { name: 'Bere 1', slug: 'bere-1', phone: '+250 780 675 812', verified: false };
 const PHOTO_BASE = 'https://res.cloudinary.com/gdncjo1q/image/upload/f_auto,q_auto/bereproperty/products';
