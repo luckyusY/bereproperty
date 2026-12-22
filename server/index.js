@@ -189,7 +189,7 @@ app.get('/api/admin/users', ...adminOnly, async (req, res) => {
     res.json({ items, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
   } catch (error) { adminError(res, error, 'Could not load users'); }
 });
-app.patch('/api/admin/users/:id/status', ...adminOnly, adminOriginCheck, adminMutationRateLimit, async (req, res) => {
+app.patch('/api/admin/users/:id/status', adminOriginCheck, ...adminOnly, adminMutationRateLimit, async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) throw notFound('User not found');
     if (!['active', 'suspended'].includes(req.body.status)) return res.status(400).json({ error: 'Choose active or suspended status' });
@@ -214,7 +214,7 @@ app.get('/api/admin/stores', ...adminOnly, async (req, res) => {
     res.json({ items, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
   } catch (error) { adminError(res, error, 'Could not load stores'); }
 });
-app.patch('/api/admin/stores/:id/moderation', ...adminOnly, adminOriginCheck, adminMutationRateLimit, async (req, res) => {
+app.patch('/api/admin/stores/:id/moderation', adminOriginCheck, ...adminOnly, adminMutationRateLimit, async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) throw notFound('Store not found');
     const changes = {};
@@ -238,7 +238,7 @@ app.get('/api/admin/products', ...adminOnly, async (req, res) => {
     res.json({ items, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
   } catch (error) { adminError(res, error, 'Could not load listings'); }
 });
-app.patch('/api/admin/products/:id/moderation', ...adminOnly, adminOriginCheck, adminMutationRateLimit, async (req, res) => {
+app.patch('/api/admin/products/:id/moderation', adminOriginCheck, ...adminOnly, adminMutationRateLimit, async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) throw notFound('Listing not found');
     if (typeof req.body.isActive !== 'boolean') return res.status(400).json({ error: 'Provide isActive as a boolean' });
@@ -255,7 +255,7 @@ app.get('/api/admin/orders', ...adminOnly, async (req, res) => {
     res.json({ items, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
   } catch (error) { adminError(res, error, 'Could not load orders'); }
 });
-app.patch('/api/admin/orders/:id/status', ...adminOnly, adminOriginCheck, adminMutationRateLimit, async (req, res) => {
+app.patch('/api/admin/orders/:id/status', adminOriginCheck, ...adminOnly, adminMutationRateLimit, async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) throw notFound('Order not found');
     if (!['accepted', 'rejected'].includes(req.body.status)) return res.status(400).json({ error: 'Order status must be accepted or rejected' });
