@@ -983,5 +983,5 @@ h1,h2,h3{text-wrap:balance}
 .card-add.is-added span{margin-left:-6px}
 .product-card.product-list .stock-pill{top:8px;left:8px;bottom:auto}
 @media(max-width:760px){.product-list .save-button{display:none}}
-@media(max-width:760px){.banner-inner{padding-top:20px;padding-bottom:68px;gap:16px}.banner-copy{gap:12px}.banner-photo{min-height:150px}.banner-slide .yard-inner{padding-block:20px 68px}.yard-photos{grid-template-rows:repeat(2,minmax(126px,1fr))}}
+@media(max-width:760px){.banner-inner{padding-top:20px;padding-bottom:68px;gap:16px}.banner-copy{gap:12px}.banner-photo{min-height:150px}.banner-slide .yard-inner{padding-block:20px 68px}.yard-photos{grid-template-rows:repeat(2,126px)}}
 .banner-range{background:var(--sand)}.banner-range h2 em{color:var(--ink)}
