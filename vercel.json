@@ -1,6 +1,11 @@
 {
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },
+    {
+      "source": "/products/:id",
+      "has": [{ "type": "header", "key": "user-agent", "value": "(?:WhatsApp/.*|.*(?:facebookexternalhit|Facebot|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterestbot|SkypeUriPreview).*)" }],
+      "destination": "/api"
+    },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }

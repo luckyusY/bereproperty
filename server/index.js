@@ -16,6 +16,7 @@ import User from './models/User.js';
 import Store from './models/Store.js';
 import Order from './models/Order.js';
 import Cart from './models/Cart.js';
+import { productPreview } from './linkPreview.js';
 
 dotenv.config();
 const app = express();
@@ -100,11 +101,21 @@ const slugify = value => value.toLowerCase().normalize('NFKD').replace(/[\u0300-
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'bereproperty-api', database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected', uploads: isCloudinaryReady ? 'configured' : 'not-configured' }));
 app.get('/api/categories', (_req, res) => res.json({ items: categories }));
+const findPublicProduct = async id => {
+  if (!mongoose.isValidObjectId(id)) return null;
+  const doc = await Product.findOne({ _id: id, isActive: true }).populate({ path: 'store', select: 'name slug province district phone verified', match: { isActive: true } }).lean();
+  return doc?.store ? doc : null;
+};
 app.get('/api/products/:id', async (req, res) => {
-  if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ error: 'Product not found' });
-  const doc = await Product.findOne({ _id: req.params.id, isActive: true }).populate({ path: 'store', select: 'name slug province district phone verified', match: { isActive: true } }).lean();
-  if (!doc?.store) return res.status(404).json({ error: 'Product not found' });
+  const doc = await findPublicProduct(req.params.id);
+  if (!doc) return res.status(404).json({ error: 'Product not found' });
   res.json(productCard(doc));
+});
+app.get('/products/:id', async (req, res) => {
+  const doc = await findPublicProduct(req.params.id);
+  res.set('Cache-Control', 'no-store');
+  if (!doc) return res.status(404).type('text').send('Product not found');
+  res.type('html').send(productPreview(doc));
 });
 
 app.post('/api/auth/register', authRateLimit, async (req, res) => {
