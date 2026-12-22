@@ -7,6 +7,9 @@ export const categories = [
 export const slugify = value => value.toLowerCase().replace(/&/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 export const supportPhone = '+250 780 675 812';
 export const money = value => `RWF ${new Intl.NumberFormat('en-US').format(value || 0)}`;
+// Shown to buyers only from the shop's own numbers, never invented.
+export const isLow = product => product.stock > 0 && product.stock <= 5;
+export const isNew = product => Date.now() - new Date(product.createdAt || 0) < 7 * 864e5;
 export const PLACEHOLDER = '/images/placeholder.svg';
 const CLOUDINARY = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(?:f_auto,q_auto\/)?/;
 // Cloudinary resizes on request, so phones download a photo sized for the space it fills.

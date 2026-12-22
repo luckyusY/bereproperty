@@ -1,11 +1,12 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, MapPin, MessageCircle, Store } from 'lucide-react';
+import { ArrowRight, Check, MapPin, MessageCircle, ShoppingBag, Store } from 'lucide-react';
 import * as m from 'motion/react-m';
 import BannerStage, { OrderChat } from './Banners.jsx';
-import { riseIn } from './motion.jsx';
+import { flyToBasket, riseIn } from './motion.jsx';
+import { useCart } from './contexts.jsx';
 import { byCategory, groupBy, LoadFailed, photoOf, ProductCard, ProductSkeletons, showPlaceholder, useMarket } from './components.jsx';
-import { imageUrl, money, slugify, supportPhone, whatsappUrl } from './data.js';
+import { imageUrl, isLow, money, slugify, supportPhone, whatsappUrl } from './data.js';
 
 const MotionLink = m.create(Link);
 const storeOf = product => product.store || product.seller || {};
@@ -27,10 +28,28 @@ function HeroPhoto({ product, large }) {
   </Link>;
 }
 
+// The one product closest to selling out gets the only box on the page.
+function LastOnes({ product }) {
+  const { add, items } = useCart();
+  const added = items.some(item => String(item.product.id) === String(product.id));
+  const shop = storeOf(product);
+  return <m.section {...riseIn()} className="shell last-ones" aria-label={`Only ${product.stock} left: ${product.name}`}>
+    <Link className="last-photo" to={`/products/${product.id}`} tabIndex={-1} aria-hidden="true"><img src={imageUrl(photoOf(product), 900)} alt="" loading="lazy" style={{ objectPosition: product.imageFocus || undefined }} onError={showPlaceholder}/></Link>
+    <div>
+      <p className="last-count">Only {product.stock} left</p>
+      <h2><Link to={`/products/${product.id}`}>{product.name}</Link></h2>
+      <p className="last-price">{money(product.price)}</p>
+      <p className="last-shop">{shop.name}, {shop.district || shop.province || 'Rwanda'}</p>
+      {added ? <Link className="button-amber" to="/cart"><Check size={18}/> In your basket. Order now</Link> : <button className="button-amber" onClick={event => { flyToBasket(event.currentTarget.closest('.last-ones').querySelector('img')); add(product); }}><ShoppingBag size={18}/> Add to basket</button>}
+    </div>
+  </m.section>;
+}
+
 export default function HomePage() {
   const { items, complete, loading, failed } = useMarket();
   const available = items.filter(item => item.stock > 0);
-  const mixed = mixShops(available.length ? available : items);
+  const last = available.filter(item => isLow(item) && photoOf(item)).sort((a, b) => a.stock - b.stock)[0];
+  const mixed = mixShops((available.length ? available : items).filter(item => item !== last));
   const heroItems = mixed.filter(photoOf).slice(0, 3).reverse();
   const stocked = byCategory(items);
   const shops = [...groupBy(items, storeSlug)].slice(0, 6);
@@ -40,7 +59,7 @@ export default function HomePage() {
       <div className="shell yard-inner">
         <div className="yard-copy">
           <h1>See the price. <em>Message the shop.</em></h1>
-          <p>Sofas, beds, wardrobes and copper pipe from shops in Kigali. Add what you want to your basket, then send the list to the shop on WhatsApp.</p>
+          <p>Sofas, beds, wardrobes and copper pipe from shops in Kigali. Order on WhatsApp.</p>
           <div className="yard-actions">
             <Link className="button-amber" to="/shop">Browse products <ArrowRight size={17}/></Link>
             <Link className="yard-sell" to="/sign-up?role=seller">Open a shop</Link>
@@ -51,6 +70,8 @@ export default function HomePage() {
         </div>}
       </div>
     </div></BannerStage>
+
+    {last && <LastOnes product={last}/>}
 
     <section className="shell home-section">
       <div className="home-heading"><h2>New products</h2><Link to="/shop" className="text-link">See all products <ArrowRight size={15}/></Link></div>

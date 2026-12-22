@@ -4,7 +4,7 @@ import { ArrowRight, Check, Heart, MapPin, MessageCircle, Minus, PackageCheck, P
 import { api } from './api.js';
 import { groupBy, LoadFailed, Loading, photoOf, PlaceFields, ProductCard, ProductSkeletons, readSavedProducts, showPlaceholder } from './components.jsx';
 import { useAuth, useCart } from './contexts.jsx';
-import { imageUrl, isPhone, money, slugify, supportPhone, telUrl, whatsappUrl } from './data.js';
+import { isLow, imageUrl, isPhone, money, slugify, supportPhone, telUrl, whatsappUrl } from './data.js';
 
 const shopOf = product => product.store?.name ? product.store : product.seller || {};
 const shopKey = item => shopOf(item.product).slug || slugify(shopOf(item.product).name || 'shop');
@@ -32,13 +32,14 @@ function BasketShop({ items }) {
           <input aria-label={`Quantity of ${product.name}`} type="number" inputMode="numeric" min="1" max={product.stock} value={quantity} onChange={event => cart.setQuantity(product.id, Math.max(1, Math.floor(Number(event.target.value)) || 1))}/>
           <button aria-label={`One more ${product.name}`} disabled={quantity >= product.stock} onClick={() => cart.setQuantity(product.id, quantity + 1)}><Plus size={15}/></button>
         </div>
-        {quantity >= product.stock && <small>All {product.stock} in stock</small>}
+        {isLow(product) ? <small className="is-low">Only {product.stock} left</small> : quantity >= product.stock && <small>All {product.stock} in stock</small>}
         <button className="basket-remove" onClick={() => cart.remove(product.id)} aria-label={`Remove ${product.name}`}><Trash2 size={16}/>Remove</button>
       </div>
     </article>)}
     <footer>
       <span>Total for this shop <b>{money(totalOf(items))}</b></span>
       <a className="button-whatsapp" href={whatsappUrl(shop.phone || supportPhone, orderMessage(shop, items))} target="_blank" rel="noopener noreferrer" onClick={() => setOpened(true)}><MessageCircle size={18}/> Order on WhatsApp</a>
+      <small className="basket-hold">Your basket does not hold stock. The shop confirms it when you order.</small>
     </footer>
     {opened && <div className="basket-sent" role="status"><span>Did you send the message to {shop.name || 'the shop'}?</span><button onClick={() => items.forEach(({ product }) => cart.remove(product.id))}><Check size={15}/> Yes, clear these items</button></div>}
   </section>;
