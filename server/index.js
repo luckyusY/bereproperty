@@ -223,7 +223,7 @@ app.get('/api/admin/stores', ...adminOnly, async (req, res) => {
     if (req.query.status === 'inactive') filter.isActive = false;
     if (req.query.status === 'unverified') filter.verified = false;
     if (req.query.q) filter.$or = [{ name: safeRegex(req.query.q) }, { province: safeRegex(req.query.q) }, { district: safeRegex(req.query.q) }];
-    const [items, total] = await Promise.all([Store.find(filter).populate('owner', 'name email isActive').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(), Store.countDocuments(filter)]);
+    const [items, total] = await Promise.all([Store.find(filter).populate('owner', 'name email isActive role').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(), Store.countDocuments(filter)]);
     res.json({ items, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
   } catch (error) { adminError(res, error, 'Could not load stores'); }
 });
@@ -402,6 +402,26 @@ const listingFields = body => {
   if (fields.name.length > 140 || fields.unit.length > 24 || fields.description.length > 5000) throw Object.assign(new Error('The name, unit or description is too long'), { status: 400 });
   return fields;
 };
+// BereProperty's own shop, shared by all administrators and opened the first time one of them lists under it.
+const platformStore = async actor => {
+  const find = async () => Store.findOne({ owner: { $in: await User.find({ role: 'admin' }).distinct('_id') } }).sort({ createdAt: 1 }).lean();
+  let store = await find();
+  if (!store) {
+    let slug = 'bereproperty';
+    for (let suffix = 1; await Store.exists({ slug }); suffix += 1) slug = `bereproperty-${suffix}`;
+    const _id = new mongoose.Types.ObjectId();
+    const fields = { name: 'BereProperty', slug, phone: '+250 780 675 812', province: 'Kigali City', description: 'Products sold directly by BereProperty.' };
+    try {
+      store = await auditedChange({ actor, action: 'store.create', targetType: 'store', targetId: _id, summary: 'Opened the BereProperty shop', changes: fields, mutate: async session => (await Store.create([{ _id, owner: actor._id, ...fields }], { session }))[0] });
+    } catch (error) {
+      // Another request opened it at the same moment.
+      store = error.code === 11000 && await find();
+      if (!store) throw error;
+    }
+  }
+  if (!store.isActive) throw Object.assign(new Error('The BereProperty shop is inactive. Activate it under Stores first.'), { status: 409 });
+  return store;
+};
 app.get('/api/admin/products/:id', ...adminOnly, async (req, res) => {
   const product = mongoose.isValidObjectId(req.params.id) && await Product.findById(req.params.id).populate('store', 'name slug isActive').lean();
   if (!product) return res.status(404).json({ error: 'Listing not found' });
@@ -411,7 +431,7 @@ app.post('/api/admin/products', adminOriginCheck, ...adminOnly, adminMutationRat
   let uploaded = [];
   try {
     const fields = listingFields(req.body);
-    const store = mongoose.isValidObjectId(req.body.store) && await Store.findOne({ _id: req.body.store, isActive: true }).lean();
+    const store = req.body.store === 'bereproperty' ? await platformStore(req.user) : mongoose.isValidObjectId(req.body.store) && await Store.findOne({ _id: req.body.store, isActive: true }).lean();
     if (!store) return res.status(400).json({ error: 'Choose an active store for this listing' });
     const results = await Promise.allSettled((req.files || []).map(file => uploadImage(file.buffer)));
     uploaded = results.filter(result => result.status === 'fulfilled').map(result => result.value);

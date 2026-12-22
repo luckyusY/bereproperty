@@ -633,7 +633,7 @@ a.admin-action{text-decoration:none}
   .price-tag{left:8px;bottom:8px;max-width:calc(100% - 16px);padding:6px 10px 7px 25px}.price-tag b{font-size:14px}.yard-photo:not(:first-child) .price-tag small{display:none}
   .product-details{padding:11px}.product-card .product-price{font-size:16px}.product-card .product-title{font-size:14px}.card-seller span{display:none}.product-card .add-button{font-size:13.5px;gap:5px;padding-inline:4px}
   .stocked-categories{grid-template-columns:1fr;gap:10px}.stocked-category img{width:96px;height:84px}.stocked-category{grid-template-columns:96px minmax(0,1fr) auto}
-  .category-chips{margin-inline:-16px;padding-inline:16px}
+  .category-chips{margin-inline:-14px;padding-inline:14px}
 }
 @media(prefers-reduced-motion:reduce){.price-tag,.yard-photo.is-loading{animation:none}.yard-photo img,.product-visual img,.stocked-category>svg{transition:none}.yard-photo:hover img,.product-card:hover .product-visual img{transform:none}}
 .mega-category-grid>a{grid-template-columns:46px minmax(0,1fr) 14px;gap:12px}
@@ -733,3 +733,34 @@ a.admin-action{text-decoration:none}
 @media(max-width:374px){.nav-saved{display:none}}
 .search-suggestion>span:not(.suggestion-icon){min-width:0;display:grid;gap:2px;flex:1}
 .search-suggestion :is(b,small){display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+
+/* Iteration 6: touch. Photos follow the finger, controls are large enough, and nothing depends on hover. */
+.photo-track{display:flex;width:100%;height:100%;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
+.photo-track::-webkit-scrollbar{display:none}
+.photo-track>*{flex:0 0 100%;width:100%;min-width:0;height:100%;scroll-snap-align:start;scroll-snap-stop:always}
+.photo-track>span{background:#e8ebe4}
+.product-image-stage>.photo-track{position:absolute;inset:0}
+.photo-slide{position:relative;isolation:isolate;overflow:hidden}
+.photo-slide .product-main-image{width:100%;height:100%;min-height:0;max-height:none;object-fit:contain}
+.card-gallery-arrow:disabled,.detail-gallery-arrow:disabled{visibility:hidden}
+a,button,label,select,summary{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.search-suggestions,.category-mega-menu,.admin-table-wrap{overscroll-behavior:contain}
+.category-chips{scroll-snap-type:x proximity;scroll-padding-inline:14px;overscroll-behavior-x:contain}.category-chips button{scroll-snap-align:start}
+@media(hover:none){
+  .card-gallery-arrow,.product-visual .card-gallery-arrow{display:none}
+  .product-card:hover .product-visual img,.yard-photo:hover img{transform:none}
+  :is(.button-amber,.button-dark,.button-outline,.button-whatsapp,.add-button,.product-card,.yard-photo,.stocked-category,.shop-card,.category-chips button,.more-categories a):active{opacity:.82}
+}
+@media(pointer:coarse){
+  input,select,textarea{font-size:16px!important}
+  .more-categories a,.category-chips button,.sort-control select,.view-switch button,.filter-trigger,.browse-all,.admin-action{min-height:44px}
+  .view-switch button{min-width:44px}
+  .browse-all,.text-link,.auth-back,.back-link,.site-footer a,.breadcrumbs a,.utility-right a,.auth-switch a,.auth-footnote a{display:inline-flex;align-items:center;min-height:44px}
+  .site-footer .footer-grid>div:not(.footer-brand)>a{display:flex;padding-block:0;margin:0}
+  .breadcrumbs{margin-block:0 6px}.save-button{width:44px;height:44px}.photo-remove{width:44px;height:44px}button.photo-main{min-height:44px}
+}
+@media(pointer:coarse){
+  .quantity-stepper button{min-width:44px;min-height:44px}.spec-row a{display:inline-flex;align-items:center;min-height:44px}
+}
+@media(max-width:760px){.catalog-toolbar .toolbar-right{min-width:0;flex:0 1 auto}.catalog-toolbar .sort-control{min-width:0;flex:0 1 auto}.sort-control select{width:100%;min-width:0;text-overflow:ellipsis}}
+@media(max-width:760px){.product-image-stage{width:100%;min-height:0;aspect-ratio:1/.86}}

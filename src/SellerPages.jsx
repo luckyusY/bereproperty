@@ -102,7 +102,7 @@ export function ProductForm({ admin = false }) {
   const base = admin ? '/admin/products' : '/seller/products';
   const navigate = useNavigate();
   const [stores, setStores] = useState([]);
-  const [form, setForm] = useState({ name: '', description: '', category: '', price: '', unit: 'piece', stock: '', ...(admin ? { store: '' } : {}) });
+  const [form, setForm] = useState({ name: '', description: '', category: '', price: '', unit: 'piece', stock: '', ...(admin ? { store: 'bereproperty' } : {}) });
   const [photos, setPhotos] = useState([]);
   const original = useRef('');
   const [ready, setReady] = useState(!edit);
@@ -125,7 +125,7 @@ export function ProductForm({ admin = false }) {
     (async () => {
       const all = [];
       for (let page = 1, pages = 1; page <= pages; page++) { const data = await api(`/admin/stores?status=active&limit=50&page=${page}`); all.push(...data.items); pages = data.pages; }
-      setStores(all.sort((a, b) => a.name.localeCompare(b.name)));
+      setStores(all.filter(store => store.owner?.role !== 'admin').sort((a, b) => a.name.localeCompare(b.name)));
     })().catch(failure => setError(failure.message));
   }, [admin, edit]);
 
@@ -163,7 +163,7 @@ export function ProductForm({ admin = false }) {
     <h1>{edit ? 'Edit product' : 'Add a product'}</h1>
     {!ready ? error ? <div role="alert" className="form-error">{error}</div> : <Loading label="Opening product"/> : <form className="listing-form" onSubmit={submit}>
       <PhotoPicker photos={photos} onChange={setPhotos}/>
-      {admin && (edit ? <p className="muted-copy">Shop: <b>{form.store?.name || '…'}</b></p> : <label>Shop<select required value={form.store} onChange={set('store')}><option value="">Choose a shop</option>{stores.map(store => <option key={store._id} value={store._id}>{store.name}</option>)}</select><small>Buyers will see this shop as the seller.</small></label>)}
+      {admin && (edit ? <p className="muted-copy">Shop: <b>{form.store?.name || '…'}</b></p> : <label>Shop<select required value={form.store} onChange={set('store')}><option value="bereproperty">BereProperty (our own shop)</option>{stores.map(store => <option key={store._id} value={store._id}>{store.name}</option>)}</select><small>{form.store === 'bereproperty' ? 'Buyers will see BereProperty as the seller and contact your support number.' : 'Buyers will see this shop as the seller.'}</small></label>)}
       <label>Product name<input required maxLength="140" value={form.name} onChange={set('name')} placeholder="e.g. Wardrobe, 3 doors, 1.8 m wide"/><small>Include the size, colour or brand. Buyers search for these words.</small></label>
       <label>Category<select required value={form.category} onChange={set('category')}><option value="">Choose a category</option>{categories.map(name => <option key={name}>{name}</option>)}</select></label>
       <div className="form-row">
