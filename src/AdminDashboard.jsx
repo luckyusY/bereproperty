@@ -10,13 +10,15 @@ const sections = [
   ['listings', 'Listings', Package], ['orders', 'Orders', ShoppingBag], ['activity', 'Activity', Activity],
 ];
 
-export default function AdminDashboard(){
+// Remounting per section keeps one section's rows, filters and messages out of the next.
+export default function AdminDashboard(){const {section}=useParams();return <AdminWorkspace key={section||'overview'}/>}
+
+function AdminWorkspace(){
   const {section:routeSection}=useParams();
   const section=sections.some(item=>item[0]===routeSection)?routeSection:'overview';
   const {user,logout}=useAuth();
   const [data,setData]=useState(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [query,setQuery]=useState(''),[appliedQuery,setAppliedQuery]=useState(''),[status,setStatus]=useState(''),[role,setRole]=useState(''),[page,setPage]=useState(1);
-  useEffect(()=>{setPage(1);setQuery('');setAppliedQuery('');setStatus('');setRole('')},[section]);
   useEffect(()=>{let alive=true;setLoading(true);setError('');const params=new URLSearchParams({page:String(page),limit:'25'});if(appliedQuery)params.set('q',appliedQuery);if(status)params.set('status',status);if(role)params.set('role',role);const endpoint=section==='overview'?'/admin/overview':section==='users'?`/admin/users?${params}`:section==='stores'?`/admin/stores?${params}`:section==='listings'?`/admin/products?${params}`:section==='orders'?`/admin/orders?${params}`:`/admin/audit?${params}`;api(endpoint).then(result=>alive&&setData(result)).catch(e=>alive&&setError(e.message)).finally(()=>alive&&setLoading(false));return()=>{alive=false}},[section,page,appliedQuery,status,role]);
   async function change(url,body,success){setBusy(url);setError('');setNotice('');try{await api(url,{method:'PATCH',body:JSON.stringify(body)});setNotice(success);const params=new URLSearchParams({page:String(page),limit:'25'});if(appliedQuery)params.set('q',appliedQuery);if(status)params.set('status',status);if(role)params.set('role',role);const endpoint=section==='users'?`/admin/users?${params}`:section==='stores'?`/admin/stores?${params}`:section==='listings'?`/admin/products?${params}`:`/admin/orders?${params}`;setData(await api(endpoint))}catch(e){setError(e.message)}finally{setBusy('')}}
   function search(e){e.preventDefault();setPage(1);setAppliedQuery(query.trim())}

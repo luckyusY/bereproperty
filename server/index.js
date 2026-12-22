@@ -24,11 +24,14 @@ const port = Number(process.env.PORT || 5000);
 const categories = ['Building Materials', 'Cloth', 'Decorations', 'Electrical & Lighting', 'Electronics & Telecom', 'Finishing Materials', 'Furniture & Fixtures', 'Garden & Landscaping', 'HVAC & Ventilation', 'Other', 'Plumbing & Water', 'Tools & Equipment', 'Automotive & Machinery'];
 const isVercel = Boolean(process.env.VERCEL);
 const vercelOrigin = process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
-const clientOrigin = new URL(process.env.CLIENT_ORIGIN || vercelOrigin || 'http://localhost:5173').origin;
+const configuredOrigin = new URL(process.env.CLIENT_ORIGIN || vercelOrigin || 'http://localhost:5173').origin;
+// A localhost CLIENT_ORIGIN copied from .env must not lock administrators out of the deployed site.
+const isLocalOrigin = origin => ['localhost', '127.0.0.1'].includes(new URL(origin).hostname);
+const allowedOrigins = [...new Set([configuredOrigin, vercelOrigin].filter(origin => origin && !(isVercel && isLocalOrigin(origin))))];
 const cookieName = 'bereproperty_session';
 const isCloudinaryReady = Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET);
 
-app.use(cors({ origin: clientOrigin, credentials: true }));
+app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 app.use(cookieParser());
@@ -83,7 +86,9 @@ const role = expected => (req, res, next) => req.user?.role === expected ? next(
 const authRateLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 40, skipSuccessfulRequests: true, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many sign-in attempts. Please try again later.' } });
 const adminMutationRateLimit = rateLimit({ windowMs: 60 * 1000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many administrative changes. Please slow down.' } });
 const adminOnly = [auth, role('admin')];
-const adminOriginCheck = (req, res, next) => req.get('origin') === clientOrigin ? next() : res.status(403).json({ error: 'Administrative changes must come from the BereProperty website.' });
+// A browser sets Origin itself, so one that matches the host serving this request is the website, on any domain.
+const isSameSite = req => [`https://${req.get('host')}`, ...(isVercel ? [] : [`http://${req.get('host')}`])].includes(req.get('origin'));
+const adminOriginCheck = (req, res, next) => allowedOrigins.includes(req.get('origin')) || isSameSite(req) ? next() : res.status(403).json({ error: 'Administrative changes must come from the BereProperty website.' });
 const sellerStore = async (req, res, next) => {
   const store = await Store.findOne({ owner: req.user._id, isActive: true });
   if (!store) return res.status(404).json({ error: 'Seller store not found' });
@@ -328,7 +333,7 @@ app.post('/api/seller/products', auth, role('seller'), sellerStore, requireUploa
   } catch { res.status(400).json({ error: 'Could not create product' }); }
 });
 app.patch('/api/seller/products/:id', auth, role('seller'), sellerStore, async (req, res) => {
-  const allowed = ['name', 'description', 'category', 'price', 'unit', 'stock', 'isActive'];
+  const allowed = ['name', 'description', 'category', 'price', 'unit', 'stock'];
   const update = Object.fromEntries(Object.entries(req.body).filter(([key]) => allowed.includes(key)));
   if (update.category && !categories.includes(update.category)) return res.status(400).json({ error: 'Invalid product category' });
   const product = await Product.findOneAndUpdate({ _id: req.params.id, store: req.store._id }, update, { new: true, runValidators: true });
