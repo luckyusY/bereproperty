@@ -21,9 +21,12 @@ const countOf = count => `${count} ${count === 1 ? 'item' : 'items'}`;
 // An agaseke, the lidded basket woven in Rwanda. The lid lifts, and the buyer's own product drops in or looks out.
 function Agaseke({ photo, mood }) {
   const [picture] = useState(() => readyCopy(photo));
-  return <div className={`agaseke is-${mood}`} aria-hidden="true">
+  const [ready, setReady] = useState(false);
+  // The lid stays shut until the photo is here, but never longer than three seconds.
+  useEffect(() => { const wait = setTimeout(() => setReady(true), 3000); return () => clearTimeout(wait); }, []);
+  return <div className={`agaseke ${ready ? `is-${mood}` : ''}`} aria-hidden="true">
     <svg className="agaseke-back" viewBox="0 0 96 112"><ellipse cx="48" cy="62" rx="35" ry="9" fill="#14251b"/></svg>
-    <img src={picture} alt="" onError={showPlaceholder}/>
+    <img src={picture} alt="" onLoad={() => setReady(true)} onError={showPlaceholder}/>
     <svg className="agaseke-front" viewBox="0 0 96 112">
       <path d="M13 62c0 6 15 10 35 10s35-4 35-10c1 17-3 33-11 42-4 4-14 6-24 6s-20-2-24-6C16 95 12 79 13 62Z" fill="#f3e6cd"/>
       <path d="M14 76l8 11 9-9 8 11 9-10 9 10 8-11 9 9 8-11" fill="none" stroke="#8a2f1c" strokeWidth="4" strokeLinejoin="round"/>
