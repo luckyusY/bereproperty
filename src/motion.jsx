@@ -17,10 +17,11 @@ export function CountBadge({ count }) {
 }
 
 // Sends a small copy of the product photo to the basket, so it is clear where it went.
-export function flyToBasket(photo) {
+export function flyToBasket(photo, from3d, picture) {
   const basket = document.querySelector('.nav-cart');
-  if (!photo || !basket || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const from = photo.getBoundingClientRect();
+  const start = photo || from3d;
+  if (!start || !basket || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const from = start.getBoundingClientRect();
   const to = basket.getBoundingClientRect();
   if (!from.width || from.bottom < 0 || from.top > innerHeight) return;
   const size = Math.min(from.width, from.height, 150);
@@ -29,7 +30,7 @@ export function flyToBasket(photo) {
   const x = to.left + to.width / 2 - left - size / 2;
   const y = to.top + to.height / 2 - top - size / 2;
   const copy = document.createElement('img');
-  copy.src = photo.currentSrc || photo.src;
+  copy.src = photo?.currentSrc || photo?.src || picture;
   copy.alt = '';
   copy.className = 'flying-photo';
   Object.assign(copy.style, { left: `${left}px`, top: `${top}px`, width: `${size}px`, height: `${size}px` });

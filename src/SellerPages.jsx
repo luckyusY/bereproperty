@@ -5,6 +5,7 @@ import { api } from './api.js';
 import { LoadFailed, Loading, photoOf, PlaceFields, showPlaceholder } from './components.jsx';
 import { useAuth } from './contexts.jsx';
 import { categories, imageUrl, isPhone, money, shrinkImage } from './data.js';
+import { view3d } from './shapes.js';
 
 const MAX_PHOTOS = 8;
 const shareUrl = product => `https://wa.me/?text=${encodeURIComponent(`${product.name}, ${money(product.price)} / ${product.unit}\n${window.location.origin}/products/${product._id}`)}`;
@@ -95,6 +96,15 @@ export function PhotoPicker({ photos, onChange, max = MAX_PHOTOS, help = `Up to 
 }
 
 const units = ['piece', 'set', 'box', 'bag', 'roll', 'metre', 'm²', 'kg', 'litre', 'sheet', 'pair', 'day'];
+// Tells the seller what buyers gain from the measurements given so far.
+const sizeHint = form => {
+  const shape = view3d(form)?.shape, { width, depth, height } = form.size;
+  if (!shape) return 'Fill in all three and buyers can check in 3D if it fits their home.';
+  if (shape === 'pipe') return 'Buyers can turn this product in 3D.';
+  if (shape === 'bed') return 'For a bed, give the mattress size. Buyers can turn it in 3D beside a person.';
+  return width && (height || depth) ? 'Buyers can turn this product in 3D, see it beside a person and check if it fits.' : 'Buyers can turn this product in 3D. Add the size so they can check if it fits.';
+};
+
 export function ProductForm({ admin = false }) {
   const { id } = useParams();
   const edit = Boolean(id);
@@ -102,7 +112,7 @@ export function ProductForm({ admin = false }) {
   const base = admin ? '/admin/products' : '/seller/products';
   const navigate = useNavigate();
   const [stores, setStores] = useState([]);
-  const [form, setForm] = useState({ name: '', description: '', category: '', price: '', unit: 'piece', stock: '', ...(admin ? { store: 'bereproperty' } : {}) });
+  const [form, setForm] = useState({ name: '', description: '', category: '', price: '', unit: 'piece', stock: '', size: {}, ...(admin ? { store: 'bereproperty' } : {}) });
   const [photos, setPhotos] = useState([]);
   const original = useRef('');
   const [ready, setReady] = useState(!edit);
@@ -113,7 +123,7 @@ export function ProductForm({ admin = false }) {
     if (!edit) return;
     (admin ? api(`/admin/products/${id}`).then(({ product }) => product) : api('/seller/products').then(({ items }) => items.find(item => item._id === id))).then(product => {
       if (!product) throw new Error('This product was not found.');
-      setForm({ ...product, price: String(product.price), stock: String(product.stock) });
+      setForm({ ...product, price: String(product.price), stock: String(product.stock), size: product.size || {} });
       const current = (product.images || []).map(image => ({ key: image.publicId, url: image.url, publicId: image.publicId }));
       original.current = current.map(photo => photo.publicId).join();
       setPhotos(current);
@@ -140,7 +150,7 @@ export function ProductForm({ admin = false }) {
       let saved;
       if (edit) {
         const { name, description, category, unit } = form;
-        const result = await api(`${base}/${id}`, { method: 'PATCH', body: JSON.stringify({ name, description, category, unit, price: Number(form.price), stock: Number(form.stock) }) });
+        const result = await api(`${base}/${id}`, { method: 'PATCH', body: JSON.stringify({ name, description, category, unit, price: Number(form.price), stock: Number(form.stock), size: form.size }) });
         saved = result.product || result;
         const order = photos.map(photo => photo.publicId || 'new');
         if (order.join() !== original.current) {
@@ -150,6 +160,7 @@ export function ProductForm({ admin = false }) {
         }
       } else {
         for (const key of ['name', 'description', 'category', 'price', 'unit', 'stock', ...(admin ? ['store'] : [])]) body.append(key, form[key]);
+        body.append('size', JSON.stringify(form.size));
         files.forEach(file => body.append('images', file));
         const result = await api(base, { method: 'POST', body });
         saved = result.product || result;
@@ -171,6 +182,10 @@ export function ProductForm({ admin = false }) {
         <label>Sold per<input required maxLength="24" list="product-units" value={form.unit} onChange={set('unit')}/><datalist id="product-units">{units.map(unit => <option key={unit} value={unit}/>)}</datalist></label>
       </div>
       <label>How many do you have?<input required type="number" inputMode="numeric" min="0" step="1" value={form.stock} onChange={set('stock')}/><small>{form.stock !== '' && Number(form.stock) === 0 ? 'With 0, buyers see “Out of stock” and cannot order.' : 'Buyers cannot order more than this.'}</small></label>
+      <fieldset className="size-fields"><legend>Size in cm (optional)</legend>
+        <div>{[['width', 'Width'], ['depth', 'Depth'], ['height', 'Height']].map(([side, label]) => <label key={side}>{label}<input type="number" inputMode="decimal" min="1" max="1000" step="0.1" value={form.size[side] ?? ''} onChange={event => setForm({ ...form, size: { ...form.size, [side]: event.target.value } })}/></label>)}</div>
+        <small>{sizeHint(form)}</small>
+      </fieldset>
       <label>Description<textarea maxLength="5000" rows="5" value={form.description} onChange={set('description')} placeholder="Size, material, colour, condition, delivery"/></label>
       {error && <div role="alert" className="form-error">{error}</div>}
       <button disabled={busy} className="button-amber">{busy ? 'Saving…' : edit ? 'Save changes' : 'Publish product'} <ArrowRight size={15}/></button>

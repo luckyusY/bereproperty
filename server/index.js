@@ -369,21 +369,36 @@ app.get('/api/stores/:slug', async (req, res) => {
   res.json({ store, products: products.map(productCard), productCount });
 });
 
+// Measurements arrive as an object, or as JSON text when photos are sent with them. Empty boxes are left out.
+const sizeFrom = value => {
+  let given = value;
+  if (typeof value === 'string') { try { given = JSON.parse(value); } catch { given = null; } }
+  const size = {};
+  for (const side of ['width', 'depth', 'height']) {
+    if (given?.[side] === undefined || given[side] === null || given[side] === '') continue;
+    const length = Number(given[side]);
+    if (!Number.isFinite(length) || length < 1 || length > 1000) throw Object.assign(new Error('Measurements must be between 1 and 1000 cm'), { status: 400 });
+    size[side] = Math.round(length * 10) / 10;
+  }
+  return size;
+};
 const requireUploadConfig = (req, res, next) => isCloudinaryReady ? next() : res.status(503).json({ error: 'Product image upload is not configured on this server' });
 app.post('/api/seller/products', auth, role('seller'), sellerStore, requireUploadConfig, upload.array('images', 8), async (req, res) => {
   try {
     const { name, description, category, price, unit, stock } = req.body;
     if (!name || !categories.includes(category) || !Number.isFinite(Number(price)) || Number(price) < 0) return res.status(400).json({ error: 'Name, valid category, and non-negative price are required' });
+    const size = sizeFrom(req.body.size);
     const uploaded = await Promise.all((req.files || []).map(file => uploadImage(file.buffer)));
     const images = uploaded.map(file => ({ url: file.secure_url, publicId: file.public_id }));
-    const product = await Product.create({ store: req.store._id, name, description, category, price: Number(price), unit: unit || 'piece', stock: Number(stock || 0), images });
+    const product = await Product.create({ store: req.store._id, name, description, category, price: Number(price), unit: unit || 'piece', stock: Number(stock || 0), size, images });
     res.status(201).json(product);
-  } catch { res.status(400).json({ error: 'Could not create product' }); }
+  } catch (error) { res.status(400).json({ error: error.status === 400 ? error.message : 'Could not create product' }); }
 });
 app.patch('/api/seller/products/:id', auth, role('seller'), sellerStore, async (req, res) => {
   const allowed = ['name', 'description', 'category', 'price', 'unit', 'stock'];
   const update = Object.fromEntries(Object.entries(req.body).filter(([key]) => allowed.includes(key)));
   if (update.category && !categories.includes(update.category)) return res.status(400).json({ error: 'Invalid product category' });
+  if (req.body.size !== undefined) update.size = sizeFrom(req.body.size);
   const product = await Product.findOneAndUpdate({ _id: req.params.id, store: req.store._id }, update, { new: true, runValidators: true });
   if (!product) return res.status(404).json({ error: 'Product not found in your store' });
   res.json(product);
@@ -434,6 +449,7 @@ const listingFields = body => {
   const text = key => String(body[key] ?? '').trim();
   const fields = { name: text('name'), description: text('description'), category: text('category'), price: Number(text('price') || NaN), unit: text('unit') || 'piece', stock: Number(text('stock') || 0) };
   if (!fields.name || !categories.includes(fields.category) || !Number.isFinite(fields.price) || fields.price < 0) throw Object.assign(new Error('Name, valid category, and non-negative price are required'), { status: 400 });
+  if (body.size !== undefined) fields.size = sizeFrom(body.size);
   if (!Number.isInteger(fields.stock) || fields.stock < 0) throw Object.assign(new Error('Stock must be a whole number of 0 or more'), { status: 400 });
   if (fields.name.length > 140 || fields.unit.length > 24 || fields.description.length > 5000) throw Object.assign(new Error('The name, unit or description is too long'), { status: 400 });
   return fields;

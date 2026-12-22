@@ -5,17 +5,12 @@ import { AnimatePresence, useInView, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { api } from './api.js';
 import { groupBy, photoOf, showPlaceholder, usePhotoTrack } from './components.jsx';
-import { imageUrl, money, slugify } from './data.js';
+import { colours, imageUrl, money, slugify } from './data.js';
 
 const SECONDS = 7;
 const enter = { hidden: { opacity: 0, y: 22 }, show: { opacity: 1, y: 0 } };
 const inTurn = { hidden: {}, show: { transition: { staggerChildren: 0.08, delayChildren: 0.05 } } };
 
-// Colour names shops put after the dash in a product name: the swatch, then the banner background.
-const colours = {
-  black: ['#26282a', '#24272b'], blue: ['#1259d6', '#0d2f6e'], brown: ['#b08a64', '#54392a'], green: ['#0f7a66', '#0c4a40'], white: ['#f3f1ea', '#5b5348'],
-  red: ['#c22f2f', '#6d1c1f'], grey: ['#8d9296', '#3f464b'], gray: ['#8d9296', '#3f464b'], cream: ['#eadfc6', '#5f5038'], beige: ['#dccbae', '#5f5038'],
-};
 const slugOf = product => (product.store || product.seller || {}).slug;
 
 // Banners are made from what shops have in stock now, so prices are always right and a sold-out range drops off by itself.

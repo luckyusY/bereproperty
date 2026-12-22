@@ -18,6 +18,8 @@ const productSchema = new mongoose.Schema({
   meta: { type: String, default: '', maxlength: 80 },
   imageFocus: { type: String, default: '', maxlength: 20 },
   specs: { type: [[String]], default: [] },
+  // Outside measurements in centimetres, when the shop has given them.
+  size: { type: new mongoose.Schema({ width: Number, depth: Number, height: Number }, { _id: false }), default: undefined },
   refundPolicy: { type: String, default: 'Contact seller for return terms' },
   rating: { type: Number, default: 0, min: 0, max: 5 },
   reviewCount: { type: Number, default: 0 },

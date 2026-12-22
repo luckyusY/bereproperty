@@ -5,7 +5,8 @@ import * as m from 'motion/react-m';
 import {api} from './api';
 import {useCart} from './contexts';
 import {flyToBasket,riseIn} from './motion.jsx';
-import { isLow, isNew,categories,districts,imageUrl,money,PLACEHOLDER,slugify} from './data';
+import {ProductBadge} from './ProductBadge.jsx';
+import { categories,districts,imageUrl,money,PLACEHOLDER,slugify} from './data';
 
 export const BERE_SAVED_KEY='bereproperty-saved';
 export function readSavedProducts(){try{let value=localStorage.getItem(BERE_SAVED_KEY);return JSON.parse(value||'[]')}catch{return[]}}
@@ -44,7 +45,7 @@ export function ProductCard({product,view='grid',rise}){
     <div className="product-visual" onTouchStart={reach} onPointerEnter={reach} onFocus={reach}>
       <Link to={`/products/${product.id}`} aria-label={`View ${product.name}`}><div {...trackProps}>{(images.length?images:['']).map((image,i)=>i===0||loadAll?<img key={i} src={imageUrl(image,560)} alt={i===0?product.name:''} draggable={false} loading="lazy" style={{objectPosition:product.imageFocus||undefined}} onError={showPlaceholder}/>:<span key={i}/>)}</div></Link>
       {images.length>1&&<><button className="card-gallery-arrow card-gallery-prev" disabled={imageIndex===0} onClick={()=>go(imageIndex-1)} aria-label="Previous product photo"><ArrowLeft size={15}/></button><button className="card-gallery-arrow card-gallery-next" disabled={imageIndex===images.length-1} onClick={()=>go(imageIndex+1)} aria-label="Next product photo"><ArrowRight size={15}/></button><span className="card-photo-count" aria-hidden="true">{imageIndex+1}/{images.length}</span></>}
-      {soldOut?<span className="stock-pill stock-out">Out of stock</span>:isLow(product)?<span className="stock-pill stock-low">Only {product.stock} left</span>:isNew(product)&&<span className="stock-pill">New this week</span>}
+      <ProductBadge product={product}/>
       {!soldOut&&<button className={`card-add ${inBasket?'is-added':''}`} disabled={inBasket>=product.stock} aria-label={inBasket?`${inBasket} ${product.name} in basket. Add one more`:`Add ${product.name} to basket`} onClick={addOne}>{inBasket?<><Check size={17}/>{inBasket}<span> in basket</span></>:<><Plus size={17}/>Add<span> to basket</span></>}</button>}
       <m.button whileTap={{scale:.8}} transition={{type:'spring',stiffness:500,damping:14}} className={`save-button ${saved?'is-saved':''}`} aria-pressed={saved} aria-label={`Save ${product.name}`} onClick={toggleSave}><Heart size={17} fill={saved?'currentColor':'none'}/></m.button>
     </div>

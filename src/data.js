@@ -10,6 +10,11 @@ export const money = value => `RWF ${new Intl.NumberFormat('en-US').format(value
 // Shown to buyers only from the shop's own numbers, never invented.
 export const isLow = product => product.stock > 0 && product.stock <= 5;
 export const isNew = product => Date.now() - new Date(product.createdAt || 0) < 7 * 864e5;
+// Colour names shops put after the dash in a product name: the swatch, then the banner background.
+export const colours = {
+  black: ['#26282a', '#24272b'], blue: ['#1259d6', '#0d2f6e'], brown: ['#b08a64', '#54392a'], green: ['#0f7a66', '#0c4a40'], white: ['#f3f1ea', '#5b5348'],
+  red: ['#c22f2f', '#6d1c1f'], grey: ['#8d9296', '#3f464b'], gray: ['#8d9296', '#3f464b'], cream: ['#eadfc6', '#5f5038'], beige: ['#dccbae', '#5f5038'],
+};
 export const PLACEHOLDER = '/images/placeholder.svg';
 const CLOUDINARY = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(?:f_auto,q_auto\/)?/;
 // Cloudinary resizes on request, so phones download a photo sized for the space it fills.

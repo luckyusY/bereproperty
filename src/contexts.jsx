@@ -34,6 +34,7 @@ export function CartProvider({ children }) {
   const [settledFor, setSettledFor] = useState(null);
   const syncedUser = useRef(null);
   const latestItems = useRef(items);
+  const [lastAdded, setLastAdded] = useState(null);
 
   useEffect(() => { latestItems.current = items; }, [items]);
 
@@ -63,12 +64,16 @@ export function CartProvider({ children }) {
     } else if (!user) localStorage.setItem(GUEST_CART_KEY, JSON.stringify(items));
   }, [items, user, accountCartReady]);
 
-  const add = useCallback((product, quantity = 1) => setItems(current => {
-    const found = current.find(item => String(item.product.id) === String(product.id));
+  const add = useCallback((product, quantity = 1) => {
     const available = Math.max(0, Number(product.stock) || 0);
-    if (!available) return current;
+    if (!available) return;
+    const already = latestItems.current.find(item => String(item.product.id) === String(product.id))?.quantity || 0;
+    setLastAdded({ product, at: Date.now(), full: already >= available });
+    setItems(current => {
+    const found = current.find(item => String(item.product.id) === String(product.id));
     return found ? current.map(item => String(item.product.id) === String(product.id) ? { ...item, quantity: Math.min(available, item.quantity + quantity) } : item) : [...current, { product, quantity: Math.min(available, quantity) }];
-  }), []);
+    });
+  }, []);
   const setQuantity = useCallback((productId, quantity) => setItems(current => quantity < 1 ? current.filter(item => String(item.product.id) !== String(productId)) : current.map(item => String(item.product.id) === String(productId) ? { ...item, quantity: Math.min(item.product.stock || 999, quantity) } : item)), []);
   const remove = useCallback(productId => setItems(current => current.filter(item => String(item.product.id) !== String(productId))), []);
   // Brings prices, stock and shop contacts up to date and returns a sentence for each change the buyer should know about.
@@ -90,7 +95,7 @@ export function CartProvider({ children }) {
     return changes;
   }, []);
   const clear = useCallback(() => { setItems([]); localStorage.removeItem(GUEST_CART_KEY); }, []);
-  const value = useMemo(() => ({ items, ready: user?.role !== 'buyer' || settledFor === user.id, add, setQuantity, remove, refresh, clear, count: items.reduce((sum, item) => sum + item.quantity, 0), subtotal: items.reduce((sum, item) => sum + item.product.price * item.quantity, 0) }), [items, user, settledFor, add, setQuantity, remove, refresh, clear]);
+  const value = useMemo(() => ({ items, lastAdded, ready: user?.role !== 'buyer' || settledFor === user.id, add, setQuantity, remove, refresh, clear, count: items.reduce((sum, item) => sum + item.quantity, 0), subtotal: items.reduce((sum, item) => sum + item.product.price * item.quantity, 0) }), [items, lastAdded, user, settledFor, add, setQuantity, remove, refresh, clear]);
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
 
