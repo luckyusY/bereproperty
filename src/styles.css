@@ -858,3 +858,5 @@ a,button,label,select,summary{touch-action:manipulation;-webkit-tap-highlight-co
 @media(max-width:760px){.banner-tools .admin-action{flex:1}}
 .banner-tabs{min-width:0}.banner-tab{flex:0 1 58px;min-width:24px}.banner-button{flex:none}
 @media(max-width:760px){.banner-tab{padding-inline:3px}}
+.yard-copy h1{font-size:clamp(38px,4.7vw,64px);line-height:1;text-wrap:balance}
+@media(max-width:900px){.yard-copy h1{font-size:clamp(34px,9.6vw,54px)}.yard-copy h1 em{display:block}}

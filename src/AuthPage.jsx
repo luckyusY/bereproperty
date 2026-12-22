@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Eye, EyeOff, ShoppingBag, Store, Wrench } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, ShoppingBag, Store } from 'lucide-react';
 import { PlaceFields } from './components.jsx';
 import { useAuth } from './contexts.jsx';
 import { isPhone, supportPhone, whatsappUrl } from './data.js';
@@ -36,7 +36,7 @@ export default function AuthPage({ register = false }) {
   }
 
   return <div className="auth-wrap">
-    <div className="auth-aside"><h1>{selling ? 'Sell to buyers across Rwanda.' : register ? 'Order from shops across Rwanda.' : 'Welcome back.'}</h1><p>{selling ? 'Open your shop, add products with photos, and get orders on your phone.' : 'Keep your orders and shop replies in one place.'}</p><div className="auth-aside-stamp"><Wrench size={22}/><span>Build what’s<br/>next.</span></div></div>
+    <div className="auth-aside"><h1>{selling ? 'Sell from your phone.' : register ? 'Order from shops in Kigali.' : 'Welcome back.'}</h1><p>{selling ? 'Open your shop, add products with photos, and get orders on your phone.' : 'Keep your orders and shop replies in one place.'}</p></div>
     <section className="auth-card">
       <Link to={ordering ? '/cart' : '/'} className="auth-back"><ArrowLeft size={14}/> {ordering ? 'Back to basket' : 'Back to marketplace'}</Link>
       <h2>{register ? selling ? 'Open your shop' : 'Create your account' : 'Sign in'}</h2>

@@ -1,7 +1,7 @@
 {
   "name": "BereProperty Marketplace",
   "short_name": "BereProperty",
-  "description": "Rwanda's marketplace for furniture, construction materials, tools and equipment.",
+  "description": "Furniture and building supplies from shops in Kigali.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

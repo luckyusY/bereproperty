@@ -40,8 +40,8 @@ export default function HomePage() {
     <BannerStage items={items}><div className="yard">
       <div className="shell yard-inner">
         <div className="yard-copy">
-          <h1>Build what’s <em>next.</em></h1>
-          <p>Furniture, tools and building supplies from shops across Rwanda. Fill your basket and order on WhatsApp. No account needed.</p>
+          <h1>See the price. <em>Message the shop.</em></h1>
+          <p>Sofas, beds, wardrobes and copper pipe from shops in Kigali. Add what you want to your basket, then send the list to the shop on WhatsApp.</p>
           <div className="yard-actions">
             <Link className="button-amber" to="/shop">Browse products <ArrowRight size={17}/></Link>
             <Link className="yard-sell" to="/sign-up?role=seller">Open a shop</Link>
@@ -95,7 +95,7 @@ export default function HomePage() {
     </section>
 
     <section className="sell-band"><m.div {...riseIn()} className="shell sell-band-inner">
-      <div><h2>Have stock to sell?</h2><p>Open a shop, add your products with photos, and receive orders from buyers across Rwanda.</p></div>
+      <div><h2>Have stock to sell?</h2><p>Open a shop, add your products with photos, and buyers order from you on WhatsApp.</p></div>
       <Link className="button-amber" to="/sign-up?role=seller"><Store size={17}/> Open your shop</Link>
     </m.div></section>
   </>;
