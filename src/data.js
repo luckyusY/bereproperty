@@ -5,6 +5,7 @@ export const categories = [
 ];
 
 export const slugify = value => value.toLowerCase().replace(/&/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export const supportPhone = '+250 780 675 812';
 export const money = value => `RWF ${new Intl.NumberFormat('en-US').format(value || 0)}`;
 export const imageUrl = (id, width = 760) => id?.startsWith('http') || id?.startsWith('/') ? id : `https://images.unsplash.com/${id || 'photo-1504307651254-35680f356dfd'}?auto=format&fit=crop&w=${width}&q=82`;
 export const categoryImage = category => `/images/categories/${slugify(category)}.jpg`;
