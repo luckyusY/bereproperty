@@ -38,7 +38,7 @@ export default function AuthPage({ register = false }) {
   return <div className="auth-wrap">
     <div className="auth-aside"><h1>{selling ? 'Sell from your phone.' : register ? 'Order from shops in Kigali.' : 'Welcome back.'}</h1><p>{selling ? 'Open your shop, add products with photos, and get orders on your phone.' : 'Keep your orders and shop replies in one place.'}</p></div>
     <section className="auth-card">
-      <Link to={ordering ? '/cart' : '/'} className="auth-back"><ArrowLeft size={14}/> {ordering ? 'Back to basket' : 'Back to marketplace'}</Link>
+      <Link to={ordering ? '/cart' : '/'} className="auth-back"><ArrowLeft size={14}/> {ordering ? 'Back to basket' : 'Back to products'}</Link>
       <h2>{register ? selling ? 'Open your shop' : 'Create your account' : 'Sign in'}</h2>
       <p className="auth-subtitle">{ordering ? <>An account lets you follow this order. In a hurry? <Link to="/cart">Order on WhatsApp instead</Link>, no account needed.</> : register ? 'Choose how you want to use BereProperty.' : 'See your orders or manage your shop.'}</p>
       {register && !ordering && <div className="role-switch" role="group" aria-label="Account type"><button type="button" aria-pressed={role === 'buyer'} className={role === 'buyer' ? 'selected' : ''} onClick={() => setRole('buyer')}><ShoppingBag size={15}/> I want to buy</button><button type="button" aria-pressed={role === 'seller'} className={role === 'seller' ? 'selected' : ''} onClick={() => setRole('seller')}><Store size={15}/> I want to sell</button></div>}
