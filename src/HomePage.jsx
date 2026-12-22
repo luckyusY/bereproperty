@@ -1,16 +1,16 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, MapPin, Store } from 'lucide-react';
+import { ArrowRight, MapPin, MessageCircle, Store } from 'lucide-react';
 import * as m from 'motion/react-m';
 import BannerStage, { OrderChat } from './Banners.jsx';
 import { riseIn } from './motion.jsx';
-import { byCategory, CategoryIcon, groupBy, LoadFailed, photoOf, ProductCard, ProductSkeletons, showPlaceholder, useMarket } from './components.jsx';
-import { categories, imageUrl, money, slugify } from './data.js';
+import { byCategory, groupBy, LoadFailed, photoOf, ProductCard, ProductSkeletons, showPlaceholder, useMarket } from './components.jsx';
+import { imageUrl, money, slugify, supportPhone, whatsappUrl } from './data.js';
 
 const MotionLink = m.create(Link);
 const storeOf = product => product.store || product.seller || {};
 const storeSlug = product => { const store = storeOf(product); return store.slug || slugify(store.name || ''); };
-const listings = count => `${count} ${count === 1 ? 'listing' : 'listings'}`;
+const countOf = count => `${count} ${count === 1 ? 'product' : 'products'}`;
 
 // Take one item from each shop in turn, so a shop that has just added many products does not fill the page.
 function mixShops(items) {
@@ -33,7 +33,6 @@ export default function HomePage() {
   const mixed = mixShops(available.length ? available : items);
   const heroItems = mixed.filter(photoOf).slice(0, 3).reverse();
   const stocked = byCategory(items);
-  const others = categories.filter(name => !stocked.some(([category]) => category === name));
   const shops = [...groupBy(items, storeSlug)].slice(0, 6);
 
   return <>
@@ -64,12 +63,12 @@ export default function HomePage() {
         const cover = products.find(photoOf);
         return <MotionLink {...riseIn(index)} className="stocked-category" to={`/categories/${slugify(name)}`} key={name}>
           <img src={imageUrl(cover && photoOf(cover), 640)} alt="" loading="lazy" style={{ objectPosition: cover?.imageFocus || undefined }} onError={showPlaceholder}/>
-          <span><b>{name}</b><small>{complete ? listings(products.length) : 'View listings'}</small></span><ArrowRight size={18} aria-hidden="true"/>
+          <span><b>{name}</b><small>{complete ? countOf(products.length) : 'See products'}</small></span><ArrowRight size={18} aria-hidden="true"/>
         </MotionLink>;
       })}</div>}
-      <div className="more-categories">
-        <p>More categories</p>
-        <div>{others.map(name => <Link key={name} to={`/categories/${slugify(name)}`}><CategoryIcon name={name} size={17}/>{name}</Link>)}</div>
+      <div className="ask-us">
+        <p><b>Can’t find it?</b> Tell us what you need and we will ask the shops.</p>
+        <a className="button-outline" href={whatsappUrl(supportPhone, 'Hello BereProperty, I am looking for: ')} target="_blank" rel="noopener noreferrer"><MessageCircle size={17}/> Ask on WhatsApp</a>
       </div>
     </section>
 
