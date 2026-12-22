@@ -1,72 +1,63 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Pause, Play } from 'lucide-react';
-import { AnimatePresence, useInView, useReducedMotion } from 'motion/react';
+import { useInView, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { api } from './api.js';
-import { groupBy, photoOf, showPlaceholder, usePhotoTrack } from './components.jsx';
-import { colours, imageUrl, money, slugify } from './data.js';
+import { photoOf, showPlaceholder, usePhotoTrack } from './components.jsx';
+import { imageUrl, money } from './data.js';
+import { siblingsOf } from './shapes.js';
 
 const SECONDS = 7;
 const enter = { hidden: { opacity: 0, y: 22 }, show: { opacity: 1, y: 0 } };
 const inTurn = { hidden: {}, show: { transition: { staggerChildren: 0.08, delayChildren: 0.05 } } };
 
-const slugOf = product => (product.store || product.seller || {}).slug;
+const isPhoto = (product, name) => Boolean(photoOf(product)?.includes(name));
 
-// Banners are made from what shops have in stock now, so prices are always right and a sold-out range drops off by itself.
-export function findBanners(items) {
-  const ready = items.filter(item => item.stock > 0 && photoOf(item));
-  const largest = groups => [...groups].filter(([, group]) => group.length >= 3).sort((a, b) => b[1].length - a[1].length)[0];
-  const coloured = largest(groupBy(ready, item => {
-    const [base, colour, extra] = item.name.split(' — ');
-    return !extra && colours[colour?.trim().toLowerCase()] && `${base}|${slugOf(item)}`;
-  }))?.[1];
-  const range = largest(groupBy(ready.filter(item => !coloured?.includes(item)), item => {
-    const words = item.name.split(/\s+/);
-    return words.length > 2 && !/\d/.test(words[0] + words[1]) && `${words[0]} ${words[1]}`.toLowerCase();
-  }))?.[1];
-  return { coloured, range: range?.sort((a, b) => a.price - b.price).slice(0, 5) };
+// Each picture shows a real product cut from the shop's own photo, so it is only used while that product can be bought. Prices are always the live ones.
+// "tags" says where the price sits on the picture: shares of its width and height.
+const scenes = [
+  { key: 'living', title: 'Furnish your home.', accent: 'Message the shop.', tags: [['sofa-blue', 0.6, 0.9]], button: 'See the sofas', to: () => '/shop?q=sofa',
+    text: ({ count, from }) => count > 1 ? `Sofas in ${count} colours, from ${from}. Order on WhatsApp, no account needed.` : `Sofas from ${from}. Order on WhatsApp, no account needed.` },
+  { key: 'bedroom', title: 'A new bed', accent: 'for your room.', tags: [['bed-upholstered', 0.86, 0.88]], button: 'See this bed', to: product => `/products/${product.id}`,
+    text: ({ product }) => `${product.name}. See how big it is before you order.` },
+  { key: 'copper', title: 'Copper pipe', accent: 'by the roll.', tags: [['fjr4mwglbovwt20yuppg', 0.562, 0.8, '1/2 inch'], ['h2d6c8agjtrdzlhufsoj', 0.722, 0.59, '5/8 inch'], ['yd6otujknmtesd5wudwg', 0.893, 0.86, '3/4 inch']], button: 'Choose your size', to: () => '/shop?q=copper+pipe',
+    text: ({ count, from }) => `For air conditioning and fridges. ${count > 1 ? `${count} sizes in stock, from` : 'From'} ${from}.` },
+  { key: 'office', title: 'Your next desk,', accent: 'seen from every side.', tags: [['office-table', 0.84, 0.88]], button: 'Turn it in 3D', to: product => `/products/${product.id}?view=3d`,
+    text: ({ product }) => `${product.name} with three drawers. Turn it and check it fits.` },
+  { key: 'shop', title: 'Open your shop', accent: 'on your phone.', tags: [], button: 'Start selling', to: () => '/sign-up?role=seller',
+    text: () => 'Add photos and prices. Buyers order from you on WhatsApp.' },
+];
+const onPhone = x => (x * 1800 - 648) / 1152;
+
+function useScenes(items, loading) {
+  if (loading) return scenes.slice(0, 1).map(scene => ({ scene, tags: [] }));
+  const ready = items.filter(item => item.stock > 0);
+  return scenes.map(scene => {
+    if (!scene.tags.length) return { scene, tags: [] };
+    const tags = scene.tags.map(([name, x, y, label]) => ({ product: ready.find(item => isPhoto(item, name)), x, y, label })).filter(tag => tag.product);
+    if (tags.length < scene.tags.length) return null;
+    const { product } = tags[0];
+    const range = (siblingsOf(product, items)?.items || [{ item: product }]).map(({ item }) => item).filter(item => item.stock > 0);
+    return { scene, tags, facts: { product, count: range.length, from: money(Math.min(...range.map(item => item.price))) } };
+  }).filter(Boolean);
 }
 
 const Rise = ({ as: Tag = m.div, ...props }) => <Tag variants={enter} {...props}/>;
 
-function ColourBanner({ products, active }) {
-  const options = products.map(product => { const [name, colour] = product.name.split(' — '); return { product, name, colour, tones: colours[colour.trim().toLowerCase()] }; });
-  const [chosen, setChosen] = useState(() => Math.max(0, options.findIndex(option => option.colour.trim().toLowerCase() === 'blue')));
-  const { product, name, colour, tones } = options[Math.min(chosen, options.length - 1)];
-  return <m.div className="banner banner-colour" initial={false} animate={{ backgroundColor: tones[1] }} transition={{ duration: 0.45 }}>
-    <div className="shell banner-inner">
-      <m.div className="banner-copy" variants={inTurn} initial="hidden" animate={active ? 'show' : 'hidden'}>
-        <Rise as={m.h2}>{name}. <em>Pick your colour.</em></Rise>
-        <Rise className="swatches" role="group" aria-label="Colour">{options.map((option, index) => <button type="button" key={option.product.id} aria-label={option.colour} aria-pressed={option.product === product} onClick={() => setChosen(index)}><i style={{ background: option.tones[0] }}/></button>)}</Rise>
-        <Rise className="banner-price" aria-live="polite"><span>{colour}</span><b>{money(product.price)}</b></Rise>
-        <Rise><Link className="button-amber" to={`/products/${product.id}`}>See this one <ArrowRight size={17}/></Link></Rise>
-      </m.div>
-      <Link className="banner-photo" to={`/products/${product.id}`} tabIndex={-1} aria-hidden="true">
-        <AnimatePresence initial={false}>
-          <m.img key={product.id} src={imageUrl(photoOf(product), 900)} alt="" loading="lazy" onError={showPlaceholder} initial={{ opacity: 0, scale: 1.08 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.5, ease: [0.2, 0.7, 0.2, 1] }}/>
-        </AnimatePresence>
-      </Link>
-    </div>
-  </m.div>;
-}
-
-function RangeBanner({ products, active }) {
-  const words = products[0].name.split(/\s+/).slice(0, 2).join(' ');
-  const { unit } = products[0];
-  const sameUnit = products.every(product => product.unit === unit) && unit !== 'piece';
-  const cover = products[products.length - 1];
-  return <div className="banner banner-range">
-    <div className="shell banner-inner">
-      <m.div className="banner-copy" variants={inTurn} initial="hidden" animate={active ? 'show' : 'hidden'}>
-        <Rise as={m.h2}>{words}{sameUnit ? <>, <em>by the {unit}.</em></> : <> <em>in stock.</em></>}</Rise>
-        <Rise as={m.ul} className="range-list">{products.map(product => <li key={product.id}><Link to={`/products/${product.id}`}><span>{product.name.split(/\s+/).slice(2).join(' ')}</span><b>{money(product.price)}</b><ArrowRight size={15} aria-hidden="true"/></Link></li>)}</Rise>
-        <Rise><Link className="button-dark" to={`/categories/${slugify(cover.category)}`}>See all {cover.category} <ArrowRight size={17}/></Link></Rise>
-      </m.div>
-      <Link className="banner-photo" to={`/products/${cover.id}`} tabIndex={-1} aria-hidden="true">
-        <m.img src={imageUrl(photoOf(cover), 900)} alt="" loading="lazy" onError={showPlaceholder} initial={false} animate={active ? { scale: 1, rotate: 0 } : { scale: 1.15, rotate: -14 }} transition={{ type: 'spring', stiffness: 70, damping: 15 }}/>
-      </Link>
-    </div>
+function SceneBanner({ scene, tags, facts, active, first }) {
+  const { key, title, accent, text, button, to } = scene;
+  return <div className={`scene scene-${key}`}>
+    <div className="scene-art"><m.picture className="scene-picture" initial={false} animate={{ scale: active ? 1 : 1.06 }} transition={{ duration: 1.4, ease: [0.2, 0.7, 0.2, 1] }}>
+      <source media="(max-width: 760px)" srcSet={`/banners/${key}-phone.webp`}/>
+      <img src={`/banners/${key}.webp`} alt="" width="1800" height="720" loading={first ? undefined : 'lazy'} fetchPriority={first ? 'high' : undefined}/>
+    </m.picture>
+    {tags.map(({ product, x, y, label }, index) => <Link key={product.id} className="scene-price" to={`/products/${product.id}`} style={{ '--x': `${x * 100}%`, '--px': `${onPhone(x) * 100}%`, '--y': `${y * 100}%`, '--wait': `${0.35 + index * 0.14}s` }} data-shown={active || undefined}><b>{money(product.price)}</b>{label && <small>{label}</small>}<span className="visually-hidden">{product.name}</span></Link>)}</div>
+    <m.div className="scene-copy" variants={inTurn} initial={first ? false : 'hidden'} animate={active ? 'show' : 'hidden'}>
+      <Rise as={m.h2}>{title} <em>{accent}</em></Rise>
+      {facts || !tags.length ? <Rise as={m.p}>{facts || key === 'shop' ? text(facts || {}) : 'Order from shops in Kigali on WhatsApp, no account needed.'}</Rise> : null}
+      <Rise><Link className="button-dark" to={to(facts?.product)}>{button} <ArrowRight size={17}/></Link></Rise>
+    </m.div>
   </div>;
 }
 
@@ -93,7 +84,7 @@ function useOwnBanners() {
   return own;
 }
 
-export default function BannerStage({ items, children }) {
+export default function BannerStage({ items, loading }) {
   const own = useOwnBanners();
   const stage = useRef(null);
   const { index, go, trackProps } = usePhotoTrack('home');
@@ -101,13 +92,12 @@ export default function BannerStage({ items, children }) {
   const still = useReducedMotion();
   const [playing, setPlaying] = useState(true);
   const [held, setHeld] = useState(false);
-  const { coloured, range } = findBanners(items);
+  const pictures = useScenes(items, loading).map(({ scene, ...rest }, position) => ({ key: scene.key, label: scene.title, content: active => <SceneBanner scene={scene} {...rest} active={active} first={!position}/> }));
   // All banners arrive together, so none slides in front of one already being read.
   const slides = [
-    { label: 'Welcome', content: children },
+    pictures[0],
     ...(own || []).map(banner => ({ key: banner._id, label: banner.title, content: active => <OwnBanner banner={banner} active={active}/> })),
-    own && coloured && { label: coloured[0].name.split(' — ')[0], content: active => <ColourBanner products={coloured} active={active}/> },
-    own && range && { label: range[0].name.split(/\s+/).slice(0, 2).join(' '), content: active => <RangeBanner products={range} active={active}/> },
+    ...pictures.slice(1),
   ].filter(Boolean);
   const count = slides.length;
   const on = playing && !still;

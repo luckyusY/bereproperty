@@ -206,11 +206,11 @@ const notFound = (message = 'Record not found') => Object.assign(new Error(messa
 
 app.get('/api/admin/overview', ...adminOnly, async (_req, res) => {
   try {
-    const [users, suspendedUsers, stores, unverifiedStores, listings, hiddenListings, orders, requestedOrders] = await Promise.all([
-      User.countDocuments(), User.countDocuments({ isActive: false }), Store.countDocuments(), Store.countDocuments({ verified: false }),
+    const [users, suspendedUsers, stores, verificationRequests, listings, hiddenListings, orders, requestedOrders] = await Promise.all([
+      User.countDocuments(), User.countDocuments({ isActive: false }), Store.countDocuments(), Store.countDocuments({ 'verification.status': 'requested' }),
       Product.countDocuments(), Product.countDocuments({ isActive: false }), Order.countDocuments(), Order.countDocuments({ status: 'requested' }),
     ]);
-    res.json({ users, suspendedUsers, stores, unverifiedStores, listings, hiddenListings, orders, requestedOrders });
+    res.json({ users, suspendedUsers, stores, verificationRequests, listings, hiddenListings, orders, requestedOrders });
   } catch (error) { adminError(res, error, 'Could not load admin overview'); }
 });
 app.get('/api/admin/users', ...adminOnly, async (req, res) => {
@@ -258,8 +258,10 @@ app.get('/api/admin/stores', ...adminOnly, async (req, res) => {
     if (req.query.status === 'active') filter.isActive = true;
     if (req.query.status === 'inactive') filter.isActive = false;
     if (req.query.status === 'unverified') filter.verified = false;
+    const waiting = req.query.status === 'requested';
+    if (waiting) filter['verification.status'] = 'requested';
     if (req.query.q) filter.$or = [{ name: safeRegex(req.query.q) }, { province: safeRegex(req.query.q) }, { district: safeRegex(req.query.q) }];
-    const [items, total] = await Promise.all([Store.find(filter).populate('owner', 'name email isActive role').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(), Store.countDocuments(filter)]);
+    const [items, total] = await Promise.all([Store.find(filter).select('+verification').populate('owner', 'name email phone isActive role').sort(waiting ? { 'verification.requestedAt': 1 } : { createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(), Store.countDocuments(filter)]);
     res.json({ items, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
   } catch (error) { adminError(res, error, 'Could not load stores'); }
 });
@@ -269,7 +271,10 @@ app.patch('/api/admin/stores/:id/moderation', adminOriginCheck, ...adminOnly, ad
     const changes = {};
     for (const key of ['isActive', 'verified']) if (typeof req.body[key] === 'boolean') changes[key] = req.body[key];
     if (!Object.keys(changes).length) return res.status(400).json({ error: 'Provide verified and/or isActive as a boolean' });
-    const store = await auditedChange({ actor: req.user, action: 'store.moderation', targetType: 'store', targetId: req.params.id, summary: 'Updated store verification or availability', changes, mutate: session => Store.findByIdAndUpdate(req.params.id, changes, { new: true, runValidators: true, session }).lean().then(value => value || Promise.reject(notFound('Store not found'))) });
+    const summary = changes.verified === true ? 'Gave the shop the verified badge' : changes.verified === false ? 'Declined or removed the verified badge' : 'Updated store verification or availability';
+    const logged = { ...changes };
+    if (typeof changes.verified === 'boolean') Object.assign(changes, { 'verification.status': changes.verified ? 'approved' : 'declined', 'verification.decidedAt': new Date(), 'verification.reason': changes.verified ? '' : String(req.body.reason ?? '').trim().slice(0, 300) });
+    const store = await auditedChange({ actor: req.user, action: 'store.moderation', targetType: 'store', targetId: req.params.id, summary, changes: logged, mutate: session => Store.findByIdAndUpdate(req.params.id, { $set: changes }, { new: true, runValidators: true, session }).lean().then(value => value || Promise.reject(notFound('Store not found'))) });
     res.json({ store });
   } catch (error) { adminError(res, error, 'Could not update store'); }
 });
@@ -443,13 +448,45 @@ app.put('/api/seller/products/:id/front', auth, role('seller'), sellerStore, asy
   try { res.json(await Product.findByIdAndUpdate(product._id, frontFrom(req.body.front, product), { new: true, runValidators: true }).lean()); }
   catch (error) { res.status(error.status || 500).json({ error: error.status ? error.message : 'Could not save the front' }); }
 });
+app.get('/api/seller/verification', auth, role('seller'), sellerStore, async (req, res) => {
+  const store = await Store.findById(req.store._id).select('+verification').lean();
+  res.json({ verified: store.verified, request: store.verification || null });
+});
+app.post('/api/seller/verification', auth, role('seller'), sellerStore, upload.single('photo'), async (req, res) => {
+  const text = key => String(req.body[key] ?? '').trim();
+  const request = { status: 'requested', contactName: text('contactName'), contactPhone: text('contactPhone'), address: text('address'), registration: text('registration'), note: text('note'), photo: null, requestedAt: new Date() };
+  if (request.contactName.length < 3) return res.status(400).json({ error: 'Enter the full name of the owner' });
+  if (!isPhone(request.contactPhone)) return res.status(400).json({ error: 'Enter a phone number we can call' });
+  if (request.address.length < 6) return res.status(400).json({ error: 'Tell us where the shop is: sector, street and a landmark' });
+  if (request.contactName.length > 120 || request.address.length > 300 || request.registration.length > 40 || request.note.length > 500) return res.status(400).json({ error: 'One of the answers is too long' });
+  if (req.store.verified) return res.status(409).json({ error: 'Your shop is already verified' });
+  let photo;
+  try {
+    if (req.file) {
+      if (!isCloudinaryReady) return res.status(503).json({ error: 'Photos cannot be uploaded now. Send your request without one.' });
+      photo = await uploadImage(req.file.buffer).catch(() => { throw badRequest('The photo could not be uploaded. Use a JPG, PNG or WebP photo.'); });
+      request.photo = { url: photo.secure_url, publicId: photo.public_id };
+    }
+    // Only one request waits at a time, even if the button is pressed twice.
+    const before = await Store.findOneAndUpdate({ _id: req.store._id, verified: { $ne: true }, 'verification.status': { $ne: 'requested' } }, { $set: { verification: request } }, { runValidators: true }).select('+verification').lean();
+    if (!before) { if (photo) await discardPhotos([request.photo]); return res.status(409).json({ error: 'We already have your request. We will call you.' }); }
+    if (before.verification?.photo) await discardPhotos([before.verification.photo]);
+    res.status(201).json({ verified: false, request });
+  } catch (error) {
+    if (photo) await discardPhotos([request.photo]);
+    res.status(error.status || 500).json({ error: error.status ? error.message : 'Could not send your request' });
+  }
+});
 app.patch('/api/seller/store', auth, role('seller'), sellerStore, async (req, res) => {
   const text = key => String(req.body[key] ?? '').trim();
   const fields = { name: text('name'), phone: text('phone'), province: text('province'), district: text('district'), description: text('description') };
   if (!fields.name || !fields.province || !fields.district) return res.status(400).json({ error: 'Store name, province and district are required' });
   if (!isPhone(fields.phone)) return res.status(400).json({ error: 'Enter a phone number so buyers can reach your store' });
   if (fields.name.length > 120 || fields.description.length > 2000) return res.status(400).json({ error: 'The store name or introduction is too long' });
-  res.json({ store: await Store.findByIdAndUpdate(req.store._id, fields, { new: true, runValidators: true }).lean() });
+  // The badge says this name and number were checked, so changing either sends the shop back to be checked again.
+  const digits = value => String(value ?? '').replace(/\D/g, '');
+  if (req.store.verified && (fields.name !== req.store.name || digits(fields.phone) !== digits(req.store.phone))) Object.assign(fields, { verified: false, 'verification.status': 'requested', 'verification.requestedAt': new Date() });
+  res.json({ store: await Store.findByIdAndUpdate(req.store._id, { $set: fields }, { new: true, runValidators: true }).lean() });
 });
 app.delete('/api/seller/products/:id', auth, role('seller'), sellerStore, async (req, res) => {
   const product = await Product.findOneAndUpdate({ _id: req.params.id, store: req.store._id }, { isActive: false }, { new: true });

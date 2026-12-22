@@ -1,11 +1,12 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {Link,useNavigate,useSearchParams} from 'react-router-dom';
-import { Armchair, BedDouble, Lamp, Sofa, ArrowLeft, ArrowRight, BadgeCheck, Box, Check, Droplets, Flower2, HardHat, Heart, Lightbulb, Package, PanelsTopLeft, Plus, Radio, Search, Shirt, Sparkles, Store, Truck, WifiOff, Wind, Wrench } from 'lucide-react';
+import { Armchair, BedDouble, Lamp, Sofa, ArrowLeft, ArrowRight, Box, Check, Droplets, Flower2, HardHat, Heart, Lightbulb, Package, PanelsTopLeft, Plus, Radio, Search, Shirt, Sparkles, Store, Truck, WifiOff, Wind, Wrench } from 'lucide-react';
 import * as m from 'motion/react-m';
 import {api} from './api';
 import {useCart} from './contexts';
 import {flyToBasket,riseIn} from './motion.jsx';
 import {ProductBadge} from './ProductBadge.jsx';
+import {Verified} from './Verified.jsx';
 import { categories,districts,imageUrl,money,PLACEHOLDER,slugify} from './data';
 
 export const BERE_SAVED_KEY='bereproperty-saved';
@@ -57,7 +58,7 @@ export function ProductCard({product,view='grid',rise}){
     <div className="product-details">
       <div className="product-price">{money(product.price)}{product.unit&&product.unit!=='piece'&&<> <span>/ {product.unit}</span></>}</div>
       <Link className="product-title" to={`/products/${product.id}`}>{product.name}</Link>
-      <Link className="card-seller" to={`/stores/${seller.slug||slugify(seller.name||'supplier')}`}><b>{seller.name||'Local shop'}</b>{seller.verified&&<BadgeCheck className="verified-icon" size={15} aria-label="Verified"/>}<span>{seller.district||seller.province||'Rwanda'}</span></Link>
+      <Link className="card-seller" to={`/stores/${seller.slug||slugify(seller.name||'supplier')}`}><b>{seller.name||'Local shop'}</b>{seller.verified&&<Verified short/>}<span>{seller.district||seller.province||'Rwanda'}</span></Link>
     </div>
   </m.article>;
 }

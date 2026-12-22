@@ -78,6 +78,16 @@ function rangeOf(product) {
   return /^\d/.test(rest) && !/\d/.test(words[0] + words[1]) ? { by: 'size', key: `${words[0]} ${words[1]}`.toLowerCase(), option: rest } : null;
 }
 
+export const familyOf = product => { const range = rangeOf(product); return range ? `${shopOf(product)}|${range.by}|${range.key}` : String(product.id); };
+// One of each product first, then its other sizes and colours, so a list does not open with the same photo five times.
+export function spread(items) {
+  const families = new Map();
+  items.forEach(item => { const key = familyOf(item); families.set(key, [...(families.get(key) || []), item]); });
+  const queues = [...families.values()], mixed = [];
+  while (mixed.length < items.length) queues.forEach(queue => queue.length && mixed.push(queue.shift()));
+  return mixed;
+}
+
 // The same product from the same shop in other colours or sizes: "Wardrobe — Brown" and "Wardrobe — White", or "Copper pipe 1/2" and "Copper pipe 3/4".
 export function siblingsOf(product, market) {
   const range = rangeOf(product);

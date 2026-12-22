@@ -6,6 +6,7 @@ import { LoadFailed, Loading, photoOf, PlaceFields, showPlaceholder } from './co
 import { useAuth } from './contexts.jsx';
 import { categories, imageUrl, isPhone, money, shrinkImage } from './data.js';
 import FrontMarker from './FrontMarker.jsx';
+import { Seal, Verified } from './Verified.jsx';
 import { isFront } from './straighten.js';
 
 const MAX_PHOTOS = 8;
@@ -44,12 +45,13 @@ export function SellerHome() {
   const [waiting, setWaiting] = useState(0);
   useEffect(() => { api('/seller/orders').then(data => setWaiting((data.items || []).filter(order => order.status === 'requested').length)).catch(() => {}); }, []);
   return <div className="shell seller-dashboard">
-    <div className="seller-dashboard-head"><div><h1>{store?.name || 'Your shop'}</h1><p>{waiting ? `${waiting} ${waiting === 1 ? 'order is' : 'orders are'} waiting for your answer.` : 'Add products and answer orders from here.'}</p></div><Link className="button-amber" to="/seller/products/new"><Plus size={15}/> Add product</Link></div>
+    <div className="seller-dashboard-head"><div><h1>{store?.name || 'Your shop'} {store?.verified && <Verified/>}</h1><p>{waiting ? `${waiting} ${waiting === 1 ? 'order is' : 'orders are'} waiting for your answer.` : 'Add products and answer orders from here.'}</p></div><Link className="button-amber" to="/seller/products/new"><Plus size={15}/> Add product</Link></div>
     {store && !isPhone(store.phone) && <div className="basket-notice" role="status"><p><b>Buyers cannot call or WhatsApp you yet.</b> <Link to="/seller/store">Add your phone number</Link></p></div>}
     <div className="seller-dashboard-links">
       <Link to="/seller/orders"><PackageCheck/> Orders {waiting > 0 && <span className="count-badge">{waiting} new</span>}<ArrowRight/></Link>
       <Link to="/seller/products"><Box/> Products <ArrowRight/></Link>
       <Link to="/seller/store"><Pencil/> Shop details <ArrowRight/></Link>
+      <Link to="/seller/verification"><Seal size={24}/> {store?.verified ? 'You are verified' : 'Get the verified badge'} <ArrowRight/></Link>
       {store?.slug && <Link to={`/stores/${store.slug}`}><Store/> See your shop <ArrowRight/></Link>}
     </div>
     <div className="home-heading"><h2>Latest products</h2>{products.length > 0 && <Link to="/seller/products" className="text-link">See all <ArrowRight size={14}/></Link>}</div>
@@ -213,7 +215,7 @@ export function StoreDetails() {
     <h1>Shop details</h1>
     <form className="listing-form" onSubmit={submit}>
       <label>Shop name<input required maxLength="120" value={form.name} onChange={event => change({ name: event.target.value })}/></label>
-      <label>Phone and WhatsApp number<input required type="tel" inputMode="tel" value={form.phone} onChange={event => change({ phone: event.target.value })} placeholder="078X XXX XXX"/><small>Buyers use this number to order from you.</small></label>
+      <label>Phone and WhatsApp number<input required type="tel" inputMode="tel" value={form.phone} onChange={event => change({ phone: event.target.value })} placeholder="078X XXX XXX"/><small>Buyers use this number to order from you.{store?.verified ? ' If you change it or your shop name, we check your shop again before the badge comes back.' : ''}</small></label>
       <PlaceFields value={form} onChange={change}/>
       <label>About your shop<textarea maxLength="2000" rows="4" value={form.description} onChange={event => change({ description: event.target.value })} placeholder="What you sell, opening hours, delivery"/></label>
       {error && <div role="alert" className="form-error">{error}</div>}

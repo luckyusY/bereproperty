@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, BadgeCheck, Check, MapPin, MessageCircle, Minus, Phone, Plus, Ruler, Share2, ShieldCheck, ShoppingBag, Star, Store, ZoomIn } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, MapPin, MessageCircle, Minus, Phone, Plus, Ruler, Share2, ShieldCheck, ShoppingBag, Star, Store, ZoomIn } from 'lucide-react';
 import PhotoZoom from './PhotoZoom.jsx';
 import SizeView from './SizeView.jsx';
 import { api } from './api.js';
@@ -10,6 +10,7 @@ import { noteOrder } from './guide.js';
 import { Cube } from './ProductBadge.jsx';
 import { LoadFailed, photoReady, ProductCard, ProductPageSkeleton, seenProducts, showPlaceholder, StageWait, useMarket, usePhotoTrack } from './components.jsx';
 import { imageUrl, isLow, money, slugify, supportPhone, telUrl, whatsappUrl } from './data.js';
+import { Verified, VERIFIED_MEANS } from './Verified.jsx';
 import { cm, siblingsOf, sizeOf, view3d } from './shapes.js';
 
 const place = store => [store.district, store.province].filter(Boolean).join(', ') || 'Rwanda';
@@ -167,7 +168,7 @@ export default function ProductPage() {
         <a className="button-outline contact-seller" href={store.phone ? telUrl(store.phone) : whatsappUrl(supportPhone, `Hello BereProperty, I have a question about “${product.name}”.`)}><Phone size={15}/> {store.phone ? 'Call the shop' : 'Ask BereProperty'}</a>
         <div className="buyer-promise"><ShieldCheck size={17}/><span><b>Pay the shop, not this site</b><small>Agree on stock, delivery and payment with the shop before you pay.</small></span></div>
         <div className="purchase-about">
-          <Link to={shopLink} className="detail-store"><span className="store-avatar"><Store size={18}/></span><span><b>{store.name || 'Local shop'}</b><small><MapPin size={12}/>{place(store)}</small></span>{store.verified && <span className="verified-label"><BadgeCheck size={13}/> Verified</span>}<ArrowRight size={15}/></Link>
+          <Link to={shopLink} className="detail-store"><span className="store-avatar"><Store size={18}/></span><span><b>{store.name || 'Local shop'}</b><small><MapPin size={12}/>{place(store)}</small></span>{store.verified && <Verified/>}<ArrowRight size={15}/></Link>
           <p className="detail-description">{product.description || 'Ask the shop about size, price for larger orders and delivery.'}</p>
         </div>
       </section>
@@ -184,7 +185,7 @@ export default function ProductPage() {
         <div className="spec-row"><span>Sold by</span><Link to={shopLink}>{store.name || 'Local shop'}</Link></div>
         <div className="spec-row"><span>Return terms</span><b>{product.refundPolicy || 'Ask the shop'}</b></div>
       </div>
-      <div className="seller-card"><h3>{store.name || 'Local shop'}</h3><p><MapPin size={13}/>{place(store)}</p><Link to={shopLink} className="text-link">Visit shop <ArrowRight size={14}/></Link><div className="seller-trust"><BadgeCheck size={16}/>{store.verified ? 'Verified shop' : 'Sells on BereProperty'}</div></div>
+      <div className="seller-card"><h3>{store.name || 'Local shop'}</h3><p><MapPin size={13}/>{place(store)}</p><Link to={shopLink} className="text-link">Visit shop <ArrowRight size={14}/></Link>{store.verified && <div className="seller-trust"><Verified/><small>{VERIFIED_MEANS}</small></div>}</div>
     </section>
     {related.length > 0 && <section className="home-section related-products"><div className="home-heading"><h2>More products</h2><Link to="/shop" className="text-link">See all products <ArrowRight size={15}/></Link></div><div className="products-grid">{related.map(item => <ProductCard key={item.id} product={item}/>)}</div></section>}
   </div>;

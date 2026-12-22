@@ -155,6 +155,8 @@ export default function Guide() {
     if (!name || tipSeen(name)) return;
     let wait;
     const begin = () => {
+      // On a computer the home page already greets newcomers beside the banner, so the card waits for another page.
+      if (name === 'welcome' && document.querySelector('.side-guide .woman')?.checkVisibility()) return;
       if (!free()) { wait = setTimeout(begin, 1500); return; }
       if (name === 'welcome') { markTip('welcome'); open({ kind: 'welcome' }); } else show(name);
     };
