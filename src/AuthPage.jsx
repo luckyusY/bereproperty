@@ -5,6 +5,11 @@ import { PlaceFields } from './components.jsx';
 import { useAuth } from './contexts.jsx';
 import { isPhone, supportPhone, whatsappUrl } from './data.js';
 
+export function PasswordInput({ label, isNew = false, ...input }) {
+  const [shown, setShown] = useState(false);
+  return <label>{label}<span className="password-field"><input required type={shown ? 'text' : 'password'} minLength={isNew ? 10 : undefined} autoComplete={isNew ? 'new-password' : 'current-password'} {...input}/><button type="button" aria-label={shown ? 'Hide password' : 'Show password'} aria-pressed={shown} onClick={() => setShown(value => !value)}>{shown ? <EyeOff size={18}/> : <Eye size={18}/>}</button></span>{isNew && <small>At least 10 characters.</small>}</label>;
+}
+
 export default function AuthPage({ register = false }) {
   const { login, register: signUp } = useAuth();
   const navigate = useNavigate();
@@ -12,7 +17,6 @@ export default function AuthPage({ register = false }) {
   const [role, setRole] = useState(search.get('role') === 'seller' ? 'seller' : 'buyer');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [form, setForm] = useState({ province: 'Kigali City', district: '', businessCategory: 'Retailer' });
   const next = search.get('next');
   const selling = register && role === 'seller';
@@ -47,12 +51,12 @@ export default function AuthPage({ register = false }) {
         {register && <label>Your name<input required autoComplete="name" {...field('name')}/></label>}
         {register && <label>{selling ? 'Phone and WhatsApp number' : 'Phone number (optional)'}<input required={selling} type="tel" inputMode="tel" autoComplete="tel" {...field('phone')} placeholder="078X XXX XXX"/>{selling && <small>Buyers use this number to order from you.</small>}</label>}
         <label>Email address<input required type="email" autoComplete="email" {...field('email')} placeholder="you@example.com"/></label>
-        <label>Password<span className="password-field"><input required type={showPassword ? 'text' : 'password'} minLength={register ? 10 : undefined} autoComplete={register ? 'new-password' : 'current-password'} {...field('password')}/><button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(shown => !shown)}>{showPassword ? <EyeOff size={18}/> : <Eye size={18}/>}</button></span>{register && <small>At least 10 characters.</small>}</label>
+        <PasswordInput label="Password" isNew={register} {...field('password')}/>
         {error && <div role="alert" className="form-error">{error}</div>}
         <button disabled={busy} className="button-amber auth-submit">{busy ? 'One moment…' : selling ? 'Open my shop' : register ? 'Create account' : 'Sign in'} <ArrowRight size={15}/></button>
       </form>
       <p className="auth-switch">{register ? 'Already have an account?' : 'New to BereProperty?'} <Link to={`${register ? '/sign-in' : '/sign-up'}${next ? `?next=${encodeURIComponent(next)}` : ''}`}>{register ? 'Sign in' : 'Create account'}</Link></p>
-      {!register && <p className="auth-footnote">Can’t sign in? <a href={whatsappUrl(supportPhone, 'Hello BereProperty, I can’t sign in to my account.')} target="_blank" rel="noopener noreferrer">Ask us on WhatsApp</a></p>}
+      {!register && <p className="auth-footnote">Forgot your password? <a href={whatsappUrl(supportPhone, `Hello BereProperty, I forgot my password. Please send me a reset link. My account email is: ${form.email || ''}`)} target="_blank" rel="noopener noreferrer">Get a reset link on WhatsApp</a></p>}
     </section>
   </div>;
 }

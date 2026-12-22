@@ -70,7 +70,7 @@ const uploadImage = buffer => new Promise((resolve, reject) => {
 });
 
 const publicUser = user => ({ id: user._id, name: user.name, email: user.email, role: user.role, phone: user.phone });
-const tokenFor = user => jwt.sign({ sub: user._id.toString(), role: user.role }, process.env.JWT_SECRET, { expiresIn: '7d' });
+const tokenFor = user => jwt.sign({ sub: user._id.toString(), role: user.role, version: user.sessionVersion || 0 }, process.env.JWT_SECRET, { expiresIn: '7d' });
 const setSession = (res, user) => res.cookie(cookieName, tokenFor(user), { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: process.env.COOKIE_SAME_SITE || 'lax', maxAge: 7 * 24 * 60 * 60 * 1000, path: '/' });
 const auth = async (req, res, next) => {
   try {
@@ -79,6 +79,7 @@ const auth = async (req, res, next) => {
     const payload = jwt.verify(token, process.env.JWT_SECRET);
     const user = await User.findById(payload.sub);
     if (!user || user.isActive === false) return res.status(401).json({ error: 'This account is unavailable. Contact BereProperty support.' });
+    if ((payload.version || 0) !== (user.sessionVersion || 0)) return res.status(401).json({ error: 'Please sign in again' });
     req.user = user;
     next();
   } catch { res.status(401).json({ error: 'Please sign in again' }); }
@@ -156,6 +157,26 @@ app.post('/api/auth/login', authRateLimit, async (req, res) => {
   setSession(res, user);
   res.json({ user: publicUser(user), store });
 });
+const hashResetToken = token => crypto.createHash('sha256').update(token).digest('hex');
+// Administrator accounts are excluded, so one administrator can never take over another.
+const resetFilter = token => typeof token === 'string' && /^[\w-]{43}$/.test(token) && { 'passwordReset.tokenHash': hashResetToken(token), 'passwordReset.expiresAt': { $gt: new Date() }, role: { $ne: 'admin' }, isActive: { $ne: false } };
+app.post('/api/auth/reset-password/check', authRateLimit, async (req, res) => {
+  const filter = resetFilter(req.body.token);
+  const user = filter && await User.findOne(filter);
+  if (!user) return res.status(400).json({ error: 'This reset link no longer works' });
+  res.json({ email: user.email });
+});
+app.post('/api/auth/reset-password', authRateLimit, async (req, res) => {
+  const { token, password } = req.body;
+  if (typeof password !== 'string' || password.length < 10) return res.status(400).json({ error: 'Password must be at least 10 characters' });
+  const filter = resetFilter(token);
+  // Checked again in the update itself, so two people opening the same link cannot both use it.
+  const user = filter && await User.exists(filter) && await User.findOneAndUpdate(filter, { $set: { passwordHash: await bcrypt.hash(password, 12) }, $unset: { passwordReset: 1 }, $inc: { sessionVersion: 1 } }, { new: true });
+  if (!user) return res.status(410).json({ error: 'This reset link no longer works' });
+  const store = user.role === 'seller' ? await Store.findOne({ owner: user._id }).lean() : null;
+  setSession(res, user);
+  res.json({ user: publicUser(user), store });
+});
 app.post('/api/auth/logout', (_req, res) => res.clearCookie(cookieName, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: process.env.COOKIE_SAME_SITE || 'lax', path: '/' }).json({ ok: true }));
 app.get('/api/auth/me', auth, async (req, res) => {
   const store = req.user.role === 'seller' ? await Store.findOne({ owner: req.user._id }).lean() : null;
@@ -215,6 +236,20 @@ app.patch('/api/admin/users/:id/status', adminOriginCheck, ...adminOnly, adminMu
     } });
     res.json({ user: result });
   } catch (error) { adminError(res, error, 'Could not update user status'); }
+});
+app.post('/api/admin/users/:id/reset-link', adminOriginCheck, ...adminOnly, adminMutationRateLimit, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw notFound('User not found');
+    const token = crypto.randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const user = await auditedChange({ actor: req.user, action: 'user.reset-link', targetType: 'user', targetId: req.params.id, summary: 'Created a password reset link', changes: { resetLinkExpires: expiresAt }, mutate: async session => {
+      const found = await User.findOneAndUpdate({ _id: req.params.id, role: { $ne: 'admin' }, isActive: { $ne: false } }, { $set: { passwordReset: { tokenHash: hashResetToken(token), expiresAt } } }, { new: true, session });
+      if (!found) throw notFound('Reset links are only for active buyer and seller accounts');
+      return found;
+    } });
+    const store = !user.phone && user.role === 'seller' ? await Store.findOne({ owner: user._id }).lean() : null;
+    res.set('Cache-Control', 'no-store').status(201).json({ token, expiresAt, phone: user.phone || store?.phone || '' });
+  } catch (error) { adminError(res, error, 'Could not create the reset link'); }
 });
 app.get('/api/admin/stores', ...adminOnly, async (req, res) => {
   try {

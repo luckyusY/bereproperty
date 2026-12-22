@@ -764,3 +764,14 @@ a,button,label,select,summary{touch-action:manipulation;-webkit-tap-highlight-co
 }
 @media(max-width:760px){.catalog-toolbar .toolbar-right{min-width:0;flex:0 1 auto}.catalog-toolbar .sort-control{min-width:0;flex:0 1 auto}.sort-control select{width:100%;min-width:0;text-overflow:ellipsis}}
 @media(max-width:760px){.product-image-stage{width:100%;min-height:0;aspect-ratio:1/.86}}
+
+/* Password reset */
+.reset-dialog{width:min(460px,calc(100% - 28px));max-height:calc(100dvh - 28px);overflow:auto;padding:26px;border:0;border-radius:14px;background:#fff;color:#1b2820;box-shadow:0 24px 70px #0f1c1455}
+.reset-dialog::backdrop{background:#101c15a6}
+.reset-dialog h2{margin:0 44px 2px 0;font-size:21px;line-height:1.25}.reset-dialog h2+p{margin-top:0;color:#5b685f}
+.reset-dialog p{margin:12px 0;font-size:14.5px;line-height:1.55;overflow-wrap:anywhere}
+.reset-dialog label{display:grid;gap:6px;margin:18px 0 10px;font-size:14px;font-weight:600}
+.reset-dialog input{width:100%;min-height:44px;padding:0 12px;border:1px solid #cfd8cf;border-radius:8px;background:#f7f8f4;font-size:14px}
+.reset-dialog :is(.button-amber,.button-outline,.button-whatsapp){width:100%;justify-content:center;min-height:46px}
+.reset-close{position:absolute;top:14px;right:14px;width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:8px;background:transparent;color:#3f4e44;cursor:pointer}
+.auth-card>.button-whatsapp{width:100%;justify-content:center;margin:8px 0 14px}

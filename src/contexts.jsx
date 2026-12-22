@@ -12,8 +12,9 @@ export function AuthProvider({ children }) {
   useEffect(() => { api('/auth/me').then(({ user: current, store: currentStore }) => { setUser(current); setStore(currentStore); }).catch(() => {}).finally(() => setLoading(false)); }, []);
   const login = useCallback(async (email, password) => { const result = await api('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }); setUser(result.user); setStore(result.store || null); return result; }, []);
   const register = useCallback(async payload => { const result = await api('/auth/register', { method: 'POST', body: JSON.stringify(payload) }); setUser(result.user); setStore(result.store || null); return result; }, []);
+  const resetPassword = useCallback(async (token, password) => { const result = await api('/auth/reset-password', { method: 'POST', body: JSON.stringify({ token, password }) }); setUser(result.user); setStore(result.store || null); return result; }, []);
   const logout = useCallback(async () => { await api('/auth/logout', { method: 'POST' }).catch(() => {}); setUser(null); setStore(null); }, []);
-  const value = useMemo(() => ({ user, store, setStore, loading, login, register, logout }), [user, store, loading, login, register, logout]);
+  const value = useMemo(() => ({ user, store, setStore, loading, login, register, resetPassword, logout }), [user, store, loading, login, register, resetPassword, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
