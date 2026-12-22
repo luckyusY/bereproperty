@@ -27,6 +27,7 @@
     "lenis": "^1.3.27",
     "lucide-react": "^0.468.0",
     "mongoose": "^8.9.5",
+    "motion": "^15.0.3",
     "multer": "^2.5.0",
     "react": "latest",
     "react-dom": "latest",

@@ -1,8 +1,10 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {Link,useNavigate,useSearchParams} from 'react-router-dom';
 import {ArrowLeft,ArrowRight,BadgeCheck,Box,Check,Droplets,Flower2,HardHat,Heart,Lightbulb,Package,PanelsTopLeft,Plus,Radio,Search,Shirt,Sofa,Sparkles,Store,Truck,WifiOff,Wind,Wrench} from 'lucide-react';
+import * as m from 'motion/react-m';
 import {api} from './api';
 import {useCart} from './contexts';
+import {flyToBasket,riseIn} from './motion.jsx';
 import {categories,districts,imageUrl,money,PLACEHOLDER,slugify} from './data';
 
 export const BERE_SAVED_KEY='bereproperty-saved';
@@ -24,7 +26,7 @@ export function usePhotoTrack(resetKey){
   return {index,go,trackProps:{ref:track,onScroll,className:'photo-track'}};
 }
 export function ProductSkeletons({count=8,view='grid'}){return Array.from({length:count},(_,i)=><article className={`product-skeleton product-${view}`} key={i} aria-hidden="true"><div className="skeleton-image"/><div className="skeleton-copy"><span/><b/><i/><small/></div></article>)}
-export function ProductCard({product,view='grid'}){
+export function ProductCard({product,view='grid',rise}){
   const {add,items}=useCart();
   const [saved,setSaved]=useState(()=>readSavedProducts().includes(String(product.id)));
   const {index:imageIndex,go,trackProps}=usePhotoTrack(product.id);
@@ -37,20 +39,21 @@ export function ProductCard({product,view='grid'}){
   function toggleSave(){const set=new Set(readSavedProducts());const id=String(product.id);set.has(id)?set.delete(id):set.add(id);localStorage.setItem(BERE_SAVED_KEY,JSON.stringify([...set]));setSaved(set.has(id))}
   // The other photos load once someone reaches for the card, to save mobile data.
   const reach=images.length>1&&!loadAll?()=>setLoadAll(true):undefined;
-  return <article className={`product-card product-${view} ${soldOut?'is-sold-out':''}`}>
+  function addOne(event){flyToBasket(event.currentTarget.closest('.product-card').querySelector('.photo-track')?.children[imageIndex]);add(product)}
+  return <m.article className={`product-card product-${view} ${soldOut?'is-sold-out':''}`} {...(rise===undefined?{}:riseIn(rise))}>
     <div className="product-visual" onTouchStart={reach} onPointerEnter={reach} onFocus={reach}>
       <Link to={`/products/${product.id}`} aria-label={`View ${product.name}`}><div {...trackProps}>{(images.length?images:['']).map((image,i)=>i===0||loadAll?<img key={i} src={imageUrl(image,560)} alt={i===0?product.name:''} draggable={false} loading="lazy" style={{objectPosition:product.imageFocus||undefined}} onError={showPlaceholder}/>:<span key={i}/>)}</div></Link>
       {images.length>1&&<><button className="card-gallery-arrow card-gallery-prev" disabled={imageIndex===0} onClick={()=>go(imageIndex-1)} aria-label="Previous product photo"><ArrowLeft size={15}/></button><button className="card-gallery-arrow card-gallery-next" disabled={imageIndex===images.length-1} onClick={()=>go(imageIndex+1)} aria-label="Next product photo"><ArrowRight size={15}/></button><span className="card-photo-count" aria-hidden="true">{imageIndex+1}/{images.length}</span></>}
       {(soldOut||product.stock<4)&&<span className={`stock-pill ${soldOut?'stock-out':'stock-low'}`}>{soldOut?'Out of stock':`Only ${product.stock} left`}</span>}
-      <button className={`save-button ${saved?'is-saved':''}`} aria-pressed={saved} aria-label={`Save ${product.name}`} onClick={toggleSave}><Heart size={17} fill={saved?'currentColor':'none'}/></button>
+      <m.button whileTap={{scale:.8}} transition={{type:'spring',stiffness:500,damping:14}} className={`save-button ${saved?'is-saved':''}`} aria-pressed={saved} aria-label={`Save ${product.name}`} onClick={toggleSave}><Heart size={17} fill={saved?'currentColor':'none'}/></m.button>
     </div>
     <div className="product-details">
       <div className="product-price">{money(product.price)} <span>/ {product.unit}</span></div>
       <Link className="product-title" to={`/products/${product.id}`}>{product.name}</Link>
       <Link className="card-seller" to={`/stores/${seller.slug||slugify(seller.name||'supplier')}`}><Store size={14} aria-hidden="true"/><b>{seller.name||'Local supplier'}</b>{seller.verified&&<BadgeCheck className="verified-icon" size={15} aria-label="Verified"/>}<span>{seller.district||seller.province||'Rwanda'}</span></Link>
-      <button disabled={soldOut} className={`add-button ${inBasket?'is-added':''}`} aria-label={soldOut?`${product.name} is out of stock`:`Add ${product.name} to basket`} onClick={()=>add(product)}>{soldOut?'Out of stock':inBasket?<><Check size={16}/>{inBasket} in basket</>:<><Plus size={16}/>Add to basket</>}</button>
+      <button disabled={soldOut} className={`add-button ${inBasket?'is-added':''}`} aria-label={soldOut?`${product.name} is out of stock`:`Add ${product.name} to basket`} onClick={addOne}>{soldOut?'Out of stock':inBasket?<><Check size={16}/>{inBasket} in basket</>:<><Plus size={16}/>Add to basket</>}</button>
     </div>
-  </article>;
+  </m.article>;
 }
 
 // One shared read of the newest listings, used by the header and home page to show only categories and shops that have stock to browse.

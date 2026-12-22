@@ -1,9 +1,13 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, MapPin, Store } from 'lucide-react';
+import * as m from 'motion/react-m';
+import BannerStage, { OrderChat } from './Banners.jsx';
+import { riseIn } from './motion.jsx';
 import { byCategory, CategoryIcon, groupBy, LoadFailed, photoOf, ProductCard, ProductSkeletons, showPlaceholder, useMarket } from './components.jsx';
 import { categories, imageUrl, money, slugify } from './data.js';
 
+const MotionLink = m.create(Link);
 const storeOf = product => product.store || product.seller || {};
 const storeSlug = product => { const store = storeOf(product); return store.slug || slugify(store.name || ''); };
 const listings = count => `${count} ${count === 1 ? 'listing' : 'listings'}`;
@@ -33,7 +37,7 @@ export default function HomePage() {
   const shops = [...groupBy(items, storeSlug)].slice(0, 6);
 
   return <>
-    <section className="yard">
+    <BannerStage items={items}><div className="yard">
       <div className="shell yard-inner">
         <div className="yard-copy">
           <h1>Build what’s <em>next.</em></h1>
@@ -47,21 +51,21 @@ export default function HomePage() {
           {loading ? [0, 1, 2].map(index => <span className="yard-photo is-loading" key={index}/>) : heroItems.map((product, index) => <HeroPhoto key={product.id} product={product} large={index === 0}/>)}
         </div>}
       </div>
-    </section>
+    </div></BannerStage>
 
     <section className="shell home-section">
       <div className="home-heading"><h2>New products</h2><Link to="/shop" className="text-link">See all products <ArrowRight size={15}/></Link></div>
-      {failed ? <LoadFailed/> : <div className="products-grid">{loading ? <ProductSkeletons count={8}/> : mixed.slice(0, 8).map(product => <ProductCard key={product.id} product={product}/>)}</div>}
+      {failed ? <LoadFailed/> : <div className="products-grid">{loading ? <ProductSkeletons count={8}/> : mixed.slice(0, 8).map((product, index) => <ProductCard key={product.id} product={product} rise={index}/>)}</div>}
     </section>
 
     <section className="shell home-section">
       <div className="home-heading"><h2>Shop by category</h2></div>
-      {stocked.length > 0 && <div className="stocked-categories">{stocked.slice(0, 6).map(([name, products]) => {
+      {stocked.length > 0 && <div className="stocked-categories">{stocked.slice(0, 6).map(([name, products], index) => {
         const cover = products.find(photoOf);
-        return <Link className="stocked-category" to={`/categories/${slugify(name)}`} key={name}>
+        return <MotionLink {...riseIn(index)} className="stocked-category" to={`/categories/${slugify(name)}`} key={name}>
           <img src={imageUrl(cover && photoOf(cover), 640)} alt="" loading="lazy" style={{ objectPosition: cover?.imageFocus || undefined }} onError={showPlaceholder}/>
           <span><b>{name}</b><small>{complete ? listings(products.length) : 'View listings'}</small></span><ArrowRight size={18} aria-hidden="true"/>
-        </Link>;
+        </MotionLink>;
       })}</div>}
       <div className="more-categories">
         <p>More categories</p>
@@ -71,28 +75,28 @@ export default function HomePage() {
 
     {shops.length > 0 && <section className="home-shops"><div className="shell">
       <div className="home-heading"><h2>Shops selling now</h2></div>
-      <div className="shop-row">{shops.map(([slug, products]) => {
+      <div className="shop-row">{shops.map(([slug, products], index) => {
         const shop = storeOf(products[0]);
-        return <Link className="shop-card" to={`/stores/${slug}`} key={slug}>
+        return <MotionLink {...riseIn(index)} className="shop-card" to={`/stores/${slug}`} key={slug}>
           <span className="shop-photos">{products.filter(photoOf).slice(0, 3).map(product => <img key={product.id} src={imageUrl(photoOf(product), 280)} alt="" loading="lazy" onError={showPlaceholder}/>)}</span>
           <span className="shop-info"><b>{shop.name}</b><small><MapPin size={13} aria-hidden="true"/>{[shop.district, shop.province].filter(Boolean).join(', ') || 'Rwanda'}</small></span>
           <span className="shop-go">Visit shop <ArrowRight size={15} aria-hidden="true"/></span>
-        </Link>;
+        </MotionLink>;
       })}</div>
     </div></section>}
 
     <section className="shell home-section">
       <div className="home-heading"><h2>How ordering works</h2></div>
-      <ol className="order-steps">
+      <div className="order-guide"><OrderChat product={heroItems[0]}/><ol className="order-steps">
         <li><b>Choose your products</b><p>Compare price, size and stock, then add what you need to your basket.</p></li>
         <li><b>Order on WhatsApp</b><p>One tap sends your list to the shop. No account needed. You can also call.</p></li>
         <li><b>Agree on delivery and payment</b><p>The shop confirms stock, transport and how to pay. Nothing is charged on this site.</p></li>
-      </ol>
+      </ol></div>
     </section>
 
-    <section className="sell-band"><div className="shell sell-band-inner">
+    <section className="sell-band"><m.div {...riseIn()} className="shell sell-band-inner">
       <div><h2>Have stock to sell?</h2><p>Open a shop, add your products with photos, and receive orders from buyers across Rwanda.</p></div>
       <Link className="button-amber" to="/sign-up?role=seller"><Store size={17}/> Open your shop</Link>
-    </div></section>
+    </m.div></section>
   </>;
 }
