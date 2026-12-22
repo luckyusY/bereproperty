@@ -832,3 +832,29 @@ a,button,label,select,summary{touch-action:manipulation;-webkit-tap-highlight-co
 }
 @media(max-width:760px){.banner-step{display:none}.banner-slide .yard-inner{padding-bottom:78px}.range-list a{min-height:44px}}
 @media(prefers-reduced-motion:reduce){.range-list svg,.swatches button{transition:none}}
+
+/* Banners written by administrators */
+.own-forest{background:#14251b}.own-amber{background:#f0b45c}.own-blue{background:#0d2f6e}.own-clay{background:#6b2b1a}
+.banner.own-forest,.banner.own-blue,.banner.own-clay{color:#fff}.banner.own-amber{color:#17231b}
+.banner[class*=own-] h2 em{color:#f6c987}.banner.own-amber h2 em{color:#7a3417}
+.banner h2{overflow-wrap:anywhere}
+.own-text{max-width:46ch;margin:0;font-size:17px;line-height:1.55}
+.has-no-photo .banner-inner{grid-template-columns:1fr;grid-template-rows:auto;align-content:center}.has-no-photo h2{font-size:clamp(40px,7vw,92px);max-width:16ch}
+.banner-preview{container-type:inline-size;margin:0 0 20px;border-radius:12px;overflow:hidden;pointer-events:none}
+.banner-preview .banner-inner{padding-block:28px;gap:26px}.banner-preview .banner h2{font-size:clamp(27px,5.4cqw,50px)}.banner-preview .banner-photo{min-height:230px}
+.banner-editor>h2{margin:6px 0 16px;font:750 24px/1.2 Manrope,sans-serif;letter-spacing:-.03em}.banner-editor .listing-form{max-width:760px}
+.plain-button{padding:0;border:0;background:none;color:#46574b;font-family:inherit;cursor:pointer}
+.banner-colours{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;border:0}.banner-colours legend{margin-bottom:9px;padding:0}
+.listing-form .banner-colours label{display:flex;align-items:center;gap:9px;min-height:46px;padding:0 14px 0 10px;border:1.5px solid #cbd5ca;border-radius:8px;cursor:pointer}
+.listing-form .banner-colours label:has(:checked){border-color:#183326;background:#eef3eb}.banner-colours label:has(:focus-visible){outline:3px solid #71916b;outline-offset:2px}
+.listing-form .banner-colours input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}.banner-colours i{width:26px;height:26px;border-radius:50%}
+.banner-note{max-width:60ch;margin:0;color:#4d5d52;font-size:14.5px;line-height:1.5}button.admin-add{border:0;font-family:inherit;cursor:pointer}
+.banner-list{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.banner-list li{display:grid;grid-template-columns:120px minmax(0,1fr) auto;align-items:center;gap:16px;padding:10px 14px 10px 10px;border:1px solid #d8ded5;border-radius:10px;background:#fff}
+.banner-thumb{height:72px;border-radius:7px;overflow:hidden}.banner-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.banner-list b,.banner-list small{display:block;overflow-wrap:anywhere}.banner-list b{font-size:16px}.banner-list small{margin-top:4px;color:#5b685f;font-size:14px}.banner-list small.is-live{color:#1b6b3f;font-weight:600}
+.banner-tools{display:flex;flex-wrap:wrap;gap:7px}.banner-tools .admin-action{min-height:44px;padding:0 12px;font-size:13.5px}
+@media(max-width:900px){.banner-list li{grid-template-columns:84px minmax(0,1fr)}.banner-tools{grid-column:1/-1}.banner-thumb{height:60px}}
+@media(max-width:760px){.banner-tools .admin-action{flex:1}}
+.banner-tabs{min-width:0}.banner-tab{flex:0 1 58px;min-width:24px}.banner-button{flex:none}
+@media(max-width:760px){.banner-tab{padding-inline:3px}}

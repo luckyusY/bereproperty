@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Pause, Play } from 'lucide-react';
 import { AnimatePresence, useInView, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
+import { api } from './api.js';
 import { groupBy, photoOf, showPlaceholder, usePhotoTrack } from './components.jsx';
 import { imageUrl, money, slugify } from './data.js';
 
@@ -74,7 +75,31 @@ function RangeBanner({ products, active }) {
   </div>;
 }
 
+// A banner an administrator wrote in Admin, Banners.
+export function OwnBanner({ banner, active, preview = false }) {
+  const { title, accent, text, buttonLabel, link, colour, image } = banner;
+  const button = { className: colour === 'amber' ? 'button-dark' : 'button-amber', children: <>{buttonLabel} <ArrowRight size={17}/></> };
+  return <div className={`banner own-${colour} ${image ? '' : 'has-no-photo'}`}>
+    <div className="shell banner-inner">
+      <m.div className="banner-copy" variants={inTurn} initial={preview ? false : 'hidden'} animate={active ? 'show' : 'hidden'}>
+        <Rise as={m.h2}>{title}{accent && <> <em>{accent}</em></>}</Rise>
+        {text && <Rise as={m.p} className="own-text">{text}</Rise>}
+        {buttonLabel && link && <Rise>{link.startsWith('/') ? <Link to={link} {...button}/> : <a href={link} target="_blank" rel="noopener noreferrer" {...button}/>}</Rise>}
+      </m.div>
+      {image && <div className="banner-photo"><m.img src={image.file ? image.url : imageUrl(image.url, 900)} alt="" loading="lazy" onError={showPlaceholder} initial={false} animate={{ scale: active ? 1 : 1.12 }} transition={{ duration: 0.9, ease: [0.2, 0.7, 0.2, 1] }}/></div>}
+    </div>
+  </div>;
+}
+
+// The home page works without these, so a failure simply leaves them out.
+function useOwnBanners() {
+  const [own, setOwn] = useState(null);
+  useEffect(() => { let active = true; api('/banners').then(data => data.items || [], () => []).then(items => active && setOwn(items)); return () => { active = false; }; }, []);
+  return own;
+}
+
 export default function BannerStage({ items, children }) {
+  const own = useOwnBanners();
   const stage = useRef(null);
   const { index, go, trackProps } = usePhotoTrack('home');
   const visible = useInView(stage, { amount: 0.4 });
@@ -82,10 +107,12 @@ export default function BannerStage({ items, children }) {
   const [playing, setPlaying] = useState(true);
   const [held, setHeld] = useState(false);
   const { coloured, range } = findBanners(items);
+  // All banners arrive together, so none slides in front of one already being read.
   const slides = [
     { label: 'Welcome', content: children },
-    coloured && { label: coloured[0].name.split(' — ')[0], content: active => <ColourBanner products={coloured} active={active}/> },
-    range && { label: range[0].name.split(/\s+/).slice(0, 2).join(' '), content: active => <RangeBanner products={range} active={active}/> },
+    ...(own || []).map(banner => ({ key: banner._id, label: banner.title, content: active => <OwnBanner banner={banner} active={active}/> })),
+    own && coloured && { label: coloured[0].name.split(' — ')[0], content: active => <ColourBanner products={coloured} active={active}/> },
+    own && range && { label: range[0].name.split(/\s+/).slice(0, 2).join(' '), content: active => <RangeBanner products={range} active={active}/> },
   ].filter(Boolean);
   const count = slides.length;
   const on = playing && !still;
@@ -102,10 +129,10 @@ export default function BannerStage({ items, children }) {
   const show = next => { takeOver(); go(next); };
   return <section ref={stage} className="banner-stage" aria-roledescription="carousel" aria-label="Featured" onPointerEnter={event => event.pointerType === 'mouse' && setHeld(true)} onPointerLeave={() => setHeld(false)} onFocus={event => event.target.matches(':focus-visible') && setHeld(true)} onBlur={() => setHeld(false)}>
     <div {...trackProps} className="photo-track banner-track" onTouchStart={takeOver} onClick={takeOver}>
-      {slides.map((slide, position) => <div className="banner-slide" key={slide.label} role="group" aria-roledescription="slide" aria-label={`${position + 1} of ${count}: ${slide.label}`} inert={position !== index}>{typeof slide.content === 'function' ? slide.content(position === index) : slide.content}</div>)}
+      {slides.map((slide, position) => <div className="banner-slide" key={slide.key || slide.label} role="group" aria-roledescription="slide" aria-label={`${position + 1} of ${count}: ${slide.label}`} inert={position !== index}>{typeof slide.content === 'function' ? slide.content(position === index) : slide.content}</div>)}
     </div>
     {count > 1 && <div className="banner-controls shell">
-      <div className="banner-tabs">{slides.map((slide, position) => <button type="button" className="banner-tab" key={slide.label} aria-label={`Show banner: ${slide.label}`} aria-current={position === index} onClick={() => show(position)}><i>{position === index && <span key={`${index}-${on}`} className={on ? 'is-timed' : ''} style={{ animationDuration: `${SECONDS}s`, animationPlayState: running ? 'running' : 'paused' }}/>}</i></button>)}</div>
+      <div className="banner-tabs">{slides.map((slide, position) => <button type="button" className="banner-tab" key={slide.key || slide.label} aria-label={`Show banner: ${slide.label}`} aria-current={position === index} onClick={() => show(position)}><i>{position === index && <span key={`${index}-${on}`} className={on ? 'is-timed' : ''} style={{ animationDuration: `${SECONDS}s`, animationPlayState: running ? 'running' : 'paused' }}/>}</i></button>)}</div>
       {!still && <button type="button" className="banner-button" aria-label={playing ? 'Stop banners moving' : 'Let banners move'} onClick={() => setPlaying(value => !value)}>{playing ? <Pause size={16}/> : <Play size={16}/>}</button>}
       <button type="button" className="banner-button banner-step" aria-label="Previous banner" disabled={index === 0} onClick={() => show(index - 1)}><ArrowLeft size={18}/></button>
       <button type="button" className="banner-button banner-step" aria-label="Next banner" disabled={index === count - 1} onClick={() => show(index + 1)}><ArrowRight size={18}/></button>

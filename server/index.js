@@ -10,6 +10,7 @@ import { v2 as cloudinary } from 'cloudinary';
 import multer from 'multer';
 import dotenv from 'dotenv';
 import rateLimit from 'express-rate-limit';
+import Banner, { bannerColours } from './models/Banner.js';
 import AdminAudit from './models/AdminAudit.js';
 import Product from './models/Product.js';
 import User from './models/User.js';
@@ -190,7 +191,7 @@ async function auditedChange({ actor, action, targetType, targetId, summary, cha
   let result;
   try {
     await session.withTransaction(async () => {
-      const model = { user: User, store: Store, product: Product, order: Order }[targetType];
+      const model = { user: User, store: Store, product: Product, order: Order, banner: Banner }[targetType];
       const original = await model.findById(targetId).session(session).lean();
       result = await mutate(session);
       const fieldMap = Object.fromEntries(Object.keys(changes).map(key => [key, key === 'status' && targetType === 'user' ? 'isActive' : key]));
@@ -608,6 +609,93 @@ app.patch('/api/seller/orders/:id', auth, role('seller'), sellerStore, async (re
     res.json({ order: result });
   } catch (error) { res.status(error.status || 500).json({ error: error.message || 'Could not update order' }); }
   finally { await session.endSession(); }
+});
+
+app.get('/api/banners', async (_req, res) => {
+  const now = new Date();
+  const items = await Banner.find({ isActive: true, $and: [{ $or: [{ startsAt: null }, { startsAt: { $lte: now } }] }, { $or: [{ endsAt: null }, { endsAt: { $gte: now } }] }] }).sort({ createdAt: -1 }).limit(5).select('title accent text buttonLabel link colour image').lean();
+  res.json({ items });
+});
+const badRequest = message => Object.assign(new Error(message), { status: 400 });
+const siteHosts = req => [req.get('host'), ...allowedOrigins.map(origin => new URL(origin).host), 'bereproperty.rw', 'www.bereproperty.rw'];
+// Links to this website are kept as a path, so they open without leaving the app. Anything else must be a secure web address.
+const bannerLink = (value, req) => {
+  const link = String(value || '').trim();
+  if (!link || /^\/(?![\\/])/.test(link)) return link;
+  let url;
+  try { url = new URL(/^[a-z][a-z\d+.-]*:/i.test(link) ? link : `https://${link}`); } catch { throw badRequest('The button link is not a web address'); }
+  if (url.protocol !== 'https:') throw badRequest('The button link must start with https://');
+  return siteHosts(req).includes(url.host) ? url.pathname + url.search + url.hash : url.href;
+};
+// A day starts and ends on Rwanda time, two hours ahead of UTC all year.
+const bannerDay = (value, time) => {
+  if (!value) return null;
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T${time}+02:00`) : new Date(NaN);
+  if (Number.isNaN(date.getTime())) throw badRequest('Choose a valid date');
+  return date;
+};
+const bannerFields = req => {
+  const text = key => String(req.body[key] || '').trim();
+  const fields = { title: text('title'), accent: text('accent'), text: text('text'), buttonLabel: text('buttonLabel'), link: bannerLink(req.body.link, req), colour: text('colour') || 'forest', startsAt: bannerDay(req.body.startsOn, '00:00:00'), endsAt: bannerDay(req.body.endsOn, '23:59:59') };
+  if (!fields.title) throw badRequest('Write a headline for the banner');
+  for (const [key, limit] of Object.entries({ title: 50, accent: 40, text: 180, buttonLabel: 28, link: 500 })) if (fields[key].length > limit) throw badRequest(`Use at most ${limit} characters in each banner field`);
+  if (!bannerColours.includes(fields.colour)) throw badRequest('Choose one of the banner colours');
+  if (Boolean(fields.buttonLabel) !== Boolean(fields.link)) throw badRequest('A button needs both words and a link');
+  if (fields.startsAt && fields.endsAt && fields.endsAt < fields.startsAt) throw badRequest('The last day must be after the first day');
+  return fields;
+};
+const uploadBannerPhoto = async req => {
+  if (!req.file) throw badRequest('Choose a photo for the banner');
+  const file = await uploadImage(req.file.buffer).catch(() => { throw badRequest('The photo could not be uploaded. Use a JPG, PNG or WebP photo.'); });
+  return { url: file.secure_url, publicId: file.public_id };
+};
+app.get('/api/admin/banners', ...adminOnly, async (_req, res) => res.json({ items: await Banner.find().sort({ createdAt: -1 }).limit(100).lean() }));
+app.post('/api/admin/banners', adminOriginCheck, ...adminOnly, adminMutationRateLimit, requireUploadConfig, upload.single('image'), async (req, res) => {
+  let image = null;
+  try {
+    const fields = bannerFields(req);
+    if (req.body.photo === 'new') image = await uploadBannerPhoto(req);
+    const _id = new mongoose.Types.ObjectId();
+    const banner = await auditedChange({ actor: req.user, action: 'banner.create', targetType: 'banner', targetId: _id, summary: `Added the banner ${fields.title}`, changes: fields, mutate: async session => (await Banner.create([{ _id, ...fields, image }], { session }))[0] });
+    res.status(201).json({ banner });
+  } catch (error) {
+    if (image) await discardPhotos([image]);
+    adminError(res, error, 'Could not add the banner');
+  }
+});
+app.put('/api/admin/banners/:id', adminOriginCheck, ...adminOnly, adminMutationRateLimit, requireUploadConfig, upload.single('image'), async (req, res) => {
+  let uploaded = null;
+  try {
+    const current = mongoose.isValidObjectId(req.params.id) && await Banner.findById(req.params.id).lean();
+    if (!current) throw notFound('Banner not found');
+    const fields = bannerFields(req);
+    if (req.body.photo === 'new') uploaded = await uploadBannerPhoto(req);
+    const image = uploaded || (req.body.photo === 'none' ? null : current.image);
+    const banner = await auditedChange({ actor: req.user, action: 'banner.edit', targetType: 'banner', targetId: current._id, summary: `Edited the banner ${fields.title}`, changes: { ...fields, image }, mutate: async session => await Banner.findByIdAndUpdate(current._id, { ...fields, image }, { new: true, runValidators: true, session }).lean() || Promise.reject(notFound('Banner not found')) });
+    uploaded = null;
+    if (current.image && current.image.publicId !== image?.publicId) await discardPhotos([current.image]);
+    res.json({ banner });
+  } catch (error) {
+    if (uploaded) await discardPhotos([uploaded]);
+    adminError(res, error, 'Could not save the banner');
+  }
+});
+app.patch('/api/admin/banners/:id', adminOriginCheck, ...adminOnly, adminMutationRateLimit, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw notFound('Banner not found');
+    if (typeof req.body.isActive !== 'boolean') throw badRequest('Choose to show or hide the banner');
+    const { isActive } = req.body;
+    const banner = await auditedChange({ actor: req.user, action: 'banner.visibility', targetType: 'banner', targetId: req.params.id, summary: isActive ? 'Turned a banner on' : 'Hid a banner', changes: { isActive }, mutate: async session => await Banner.findByIdAndUpdate(req.params.id, { isActive }, { new: true, session }).lean() || Promise.reject(notFound('Banner not found')) });
+    res.json({ banner });
+  } catch (error) { adminError(res, error, 'Could not update the banner'); }
+});
+app.delete('/api/admin/banners/:id', adminOriginCheck, ...adminOnly, adminMutationRateLimit, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw notFound('Banner not found');
+    const banner = await auditedChange({ actor: req.user, action: 'banner.delete', targetType: 'banner', targetId: req.params.id, summary: 'Deleted a banner', changes: { title: null }, mutate: async session => await Banner.findByIdAndDelete(req.params.id, { session }).lean() || Promise.reject(notFound('Banner not found')) });
+    if (banner.image) await discardPhotos([banner.image]);
+    res.json({ ok: true });
+  } catch (error) { adminError(res, error, 'Could not delete the banner'); }
 });
 
 app.use((error, _req, res, _next) => {

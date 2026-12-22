@@ -72,25 +72,25 @@ export function SellerProducts() {
   </div>;
 }
 
-function PhotoPicker({ photos, onChange }) {
+export function PhotoPicker({ photos, onChange, max = MAX_PHOTOS, help = `Up to ${MAX_PHOTOS} photos. The main photo is what buyers see first.` }) {
   const previews = useRef([]);
   useEffect(() => () => previews.current.forEach(url => URL.revokeObjectURL(url)), []);
   function add(event) {
-    const files = [...event.target.files].slice(0, MAX_PHOTOS - photos.length);
+    const files = [...event.target.files].slice(0, max - photos.length);
     event.target.value = '';
     const added = files.map(file => { const url = URL.createObjectURL(file); previews.current.push(url); return { key: url, url, file }; });
     onChange([...photos, ...added]);
   }
-  return <fieldset className="photo-picker"><legend>Photos</legend>
+  return <fieldset className="photo-picker"><legend>{max > 1 ? 'Photos' : 'Photo (optional)'}</legend>
     <div className="photo-grid">
       {photos.map((photo, index) => <div className="photo-tile" key={photo.key}>
         <img src={photo.file ? photo.url : imageUrl(photo.url, 280)} alt={`Photo ${index + 1}`} onError={showPlaceholder}/>
-        {index === 0 ? <span className="photo-main">Main photo</span> : <button type="button" className="photo-main" onClick={() => onChange([photo, ...photos.filter(item => item !== photo)])} aria-label={`Make photo ${index + 1} the main photo`}><Star size={13}/> Make main</button>}
+        {max === 1 ? null : index === 0 ? <span className="photo-main">Main photo</span> : <button type="button" className="photo-main" onClick={() => onChange([photo, ...photos.filter(item => item !== photo)])} aria-label={`Make photo ${index + 1} the main photo`}><Star size={13}/> Make main</button>}
         <button type="button" className="photo-remove" onClick={() => onChange(photos.filter(item => item !== photo))} aria-label={`Remove photo ${index + 1}`}><X size={16}/></button>
       </div>)}
-      {photos.length < MAX_PHOTOS && <label className="photo-add"><Camera size={24}/><span>{photos.length ? 'Add more' : 'Add photos'}</span><input type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={add}/></label>}
+      {photos.length < max && <label className="photo-add"><Camera size={24}/><span>{max === 1 ? 'Add photo' : photos.length ? 'Add more' : 'Add photos'}</span><input type="file" accept="image/png,image/jpeg,image/webp" multiple={max > 1} onChange={add}/></label>}
     </div>
-    <small>Up to {MAX_PHOTOS} photos. The main photo is what buyers see first.</small>
+    <small>{help}</small>
   </fieldset>;
 }
 
