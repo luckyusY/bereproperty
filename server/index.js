@@ -346,6 +346,48 @@ app.delete('/api/seller/products/:id', auth, role('seller'), sellerStore, async 
   if (isCloudinaryReady) await Promise.all(product.images.map(image => cloudinary.uploader.destroy(image.publicId).catch(() => null)));
   res.json({ ok: true });
 });
+// Administrators can list on behalf of any active store and correct any listing. Every change is recorded in the activity log.
+const listingFields = body => {
+  const text = key => String(body[key] ?? '').trim();
+  const fields = { name: text('name'), description: text('description'), category: text('category'), price: Number(text('price') || NaN), unit: text('unit') || 'piece', stock: Number(text('stock') || 0) };
+  if (!fields.name || !categories.includes(fields.category) || !Number.isFinite(fields.price) || fields.price < 0) throw Object.assign(new Error('Name, valid category, and non-negative price are required'), { status: 400 });
+  if (!Number.isInteger(fields.stock) || fields.stock < 0) throw Object.assign(new Error('Stock must be a whole number of 0 or more'), { status: 400 });
+  if (fields.name.length > 140 || fields.unit.length > 24 || fields.description.length > 5000) throw Object.assign(new Error('The name, unit or description is too long'), { status: 400 });
+  return fields;
+};
+app.get('/api/admin/products/:id', ...adminOnly, async (req, res) => {
+  const product = mongoose.isValidObjectId(req.params.id) && await Product.findById(req.params.id).populate('store', 'name slug isActive').lean();
+  if (!product) return res.status(404).json({ error: 'Listing not found' });
+  res.json({ product });
+});
+app.post('/api/admin/products', adminOriginCheck, ...adminOnly, adminMutationRateLimit, requireUploadConfig, upload.array('images', 8), async (req, res) => {
+  let uploaded = [];
+  try {
+    const fields = listingFields(req.body);
+    const store = mongoose.isValidObjectId(req.body.store) && await Store.findOne({ _id: req.body.store, isActive: true }).lean();
+    if (!store) return res.status(400).json({ error: 'Choose an active store for this listing' });
+    const results = await Promise.allSettled((req.files || []).map(file => uploadImage(file.buffer)));
+    uploaded = results.filter(result => result.status === 'fulfilled').map(result => result.value);
+    if (uploaded.length !== results.length) throw Object.assign(new Error('A photo could not be uploaded. Use JPG, PNG or WebP photos.'), { status: 400 });
+    const _id = new mongoose.Types.ObjectId();
+    const product = await auditedChange({ actor: req.user, action: 'product.create', targetType: 'product', targetId: _id, summary: `Added ${fields.name} to ${store.name}`, changes: { ...fields, store: store._id }, mutate: async session => {
+      const [created] = await Product.create([{ _id, ...fields, store: store._id, images: uploaded.map(file => ({ url: file.secure_url, publicId: file.public_id })) }], { session });
+      return created;
+    } });
+    res.status(201).json({ product });
+  } catch (error) {
+    await Promise.all(uploaded.map(file => cloudinary.uploader.destroy(file.public_id).catch(() => null)));
+    adminError(res, error, 'Could not create listing');
+  }
+});
+app.patch('/api/admin/products/:id', adminOriginCheck, ...adminOnly, adminMutationRateLimit, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw notFound('Listing not found');
+    const fields = listingFields(req.body);
+    const product = await auditedChange({ actor: req.user, action: 'product.edit', targetType: 'product', targetId: req.params.id, summary: `Edited ${fields.name}`, changes: fields, mutate: session => Product.findByIdAndUpdate(req.params.id, fields, { new: true, runValidators: true, session }).lean().then(value => value || Promise.reject(notFound('Listing not found'))) });
+    res.json({ product });
+  } catch (error) { adminError(res, error, 'Could not update listing'); }
+});
 app.get('/api/seller/products', auth, role('seller'), sellerStore, async (req, res) => res.json({ items: await Product.find({ store: req.store._id }).sort({ createdAt: -1 }).lean() }));
 
 const populatedCart = async userId => {

@@ -572,3 +572,6 @@ body{color:var(--ink);background:#f4f3ed;font-size:1rem;line-height:1.55;-webkit
 .install-button:hover{background:#ffd08a22}
 @media(max-width:760px){.admin-sidebar{position:relative;top:auto;align-self:stretch;min-width:0}}
 @media(max-width:420px){.nav-cart{padding-inline:9px;gap:5px}.nav-actions{gap:2px}.quiet-nav{padding-inline:4px}}
+.admin-add{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 16px;border-radius:8px;background:#183326;color:#fff;font-size:13px;font-weight:700;text-decoration:none}
+.admin-add:hover{background:#24483a}
+a.admin-action{text-decoration:none}
