@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Check, MapPin, MessageCircle, Minus, Phone, Plus, Ruler, Share2, ShieldCheck, ShoppingBag, Star, Store, ZoomIn } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, MessageCircle, Minus, Phone, Plus, Ruler, Share2, ShieldCheck, ShoppingBag, Star, Store, ZoomIn } from 'lucide-react';
 import PhotoZoom from './PhotoZoom.jsx';
 import SizeView from './SizeView.jsx';
 import { api } from './api.js';
@@ -13,10 +13,20 @@ import { LoadFailed, photoReady, ProductCard, ProductPageSkeleton, seenProducts,
 import AdSlot from './ads/AdSlot.jsx';
 import { imageUrl, isLow, money, slugify, supportPhone, telUrl, whatsappUrl } from './data.js';
 import { Verified, VERIFIED_MEANS } from './Verified.jsx';
-import { cm, siblingsOf, sizeOf, view3d } from './shapes.js';
+import { siblingsOf, sizeOf, view3d } from './shapes.js';
+import Cloth, { clothOf } from './cloth.jsx';
+import { AreaCheck, AskShop, FitCheck, measuresOf, soldByArea } from './ItemHelpers.jsx';
+import { useTint } from './tint.js';
+import './item.css';
 
 const place = store => [store.district, store.province].filter(Boolean).join(', ') || 'Rwanda';
 const photosOf = product => (product.images?.length ? product.images.map(image => typeof image === 'string' ? image : image.url) : [product.image]).filter(Boolean);
+
+// A paper tag moves a little when it is touched.
+function swing(element) {
+  if (!element?.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  element.animate([{ rotate: '0deg' }, { rotate: '-2.4deg' }, { rotate: '1.7deg' }, { rotate: '-1deg' }, { rotate: '.5deg' }, { rotate: '0deg' }], { duration: 1500, easing: 'ease-in-out' });
+}
 
 // The 3D code is large, so it is only downloaded when a buyer asks for it.
 const loadViewer = () => import('./Product3D.jsx').then(module => module.default);
@@ -51,7 +61,7 @@ function Presentation({ product, imageIndex, go, trackProps }) {
       {wanted ? Viewer ? <Viewer name={product.name} view={view} onFail={() => giveUp('3D did not open on this device, so here are the photos.')}/> : <div className="view3d-stage"><StageWait photo={view.photo}/></div> : toScale ? <SizeView size={size} name={product.name}/> : <div className="product-image-stage">
         <div {...trackProps}>{(images.length ? images : ['']).map((image, i) => <div className="photo-slide" key={i} onClick={() => images.length && setCloser(true)}>
           <img className="stage-backdrop" src={imageUrl(image, 220)} alt="" aria-hidden="true" loading={i ? 'lazy' : undefined} onError={showPlaceholder}/>
-          <img className="product-main-image" src={imageUrl(image, 1400)} alt={images.length > 1 ? `${product.name}, photo ${i + 1} of ${images.length}` : product.name} draggable={false} loading={i ? 'lazy' : undefined} onLoad={photoReady} onError={showPlaceholder}/>
+          <img className="product-main-image" src={imageUrl(image, 1400)} alt={images.length > 1 ? `${product.name}, photo ${i + 1} of ${images.length}` : product.name} draggable={false} loading={i ? 'lazy' : undefined} onLoad={event => { photoReady(event); const { naturalWidth: w, naturalHeight: h, clientWidth: cw, clientHeight: ch } = event.currentTarget, cut = 1 - Math.min(w / h / (cw / ch), cw / ch / (w / h)); event.currentTarget.toggleAttribute('data-fill', cut < 0.3); event.currentTarget.parentElement.toggleAttribute('data-wide', w / h > 1.2); }} onError={showPlaceholder}/>
         </div>)}</div>
         {images.length > 1 && <>
           <button className="detail-gallery-arrow detail-gallery-prev" disabled={imageIndex === 0} onClick={() => go(imageIndex - 1)} aria-label="Previous product photo"><ArrowLeft size={20}/></button>
@@ -96,8 +106,9 @@ export default function ProductPage() {
   // A product seen in a list opens at once with what the list already knew.
   const product = gone ? null : (String(fetched?.id) === id && fetched) || seenProducts.get(id) || market.find(item => String(item.id) === id) || null;
   const { index: imageIndex, go, trackProps } = usePhotoTrack(product?.id);
-  const { add } = useCart();
-  const buyRef = useRef(null);
+  const { add, items } = useCart();
+  const buyRef = useRef(null), tag = useRef(null);
+  const tint = useTint(product && photosOf(product)[0]);
 
   // The bar at the bottom of a phone screen steps aside while the main button is already in view.
   useEffect(() => {
@@ -111,7 +122,7 @@ export default function ProductPage() {
     targets.forEach(target => observer.observe(target));
     return () => observer.disconnect();
   }, [product?.id, loading]);
-  useEffect(() => { setQuantity(1); setMessage(''); }, [id]);
+  useEffect(() => { setQuantity(1); setMessage(''); swing(tag.current); }, [id, !product]);
   useEffect(() => {
     let active = true;
     setLoading(true); setFailed(false); setGone(false);
@@ -128,11 +139,9 @@ export default function ProductPage() {
   const shopLink = `/stores/${store.slug || slugify(store.name || 'supplier')}`;
   const inStock = product.stock > 0;
   const others = market.filter(item => String(item.id) !== String(id) && item.stock > 0);
-  const related = [...others.filter(item => item.category === product.category), ...others.filter(item => item.category !== product.category)].slice(0, 4);
+  const related = [...others.filter(item => item.category === product.category), ...others.filter(item => item.category !== product.category)].slice(0, 5);
   const size = sizeOf(product);
-  const measured = [['Width', size.w], ['Depth', size.d], ['Height', size.h]].filter(([, value]) => value);
-  const specs = product.specs?.length ? product.specs : measured.map(([label, value]) => [label, cm(value)]);
-  const summary = product.meta && !product.name.includes(product.meta) ? product.meta : !product.meta && measured.length === 3 ? `${measured.map(([, value]) => Math.round(value * 100)).join(' × ')} cm` : '';
+  const specs = product.specs?.length ? product.specs : measuresOf(size);
   const orderUrl = whatsappUrl(store.phone, inStock
     ? `Hello ${store.name || 'there'}, I’d like to order ${quantity} × ${product.name} (${money(product.price)} / ${product.unit}). ${window.location.origin}/products/${product.id}`
     : `Hello ${store.name || 'there'}, when will ${product.name} be back in stock? ${window.location.origin}/products/${product.id}`);
@@ -140,7 +149,9 @@ export default function ProductPage() {
   function addToBasket() {
     flyToBasket(document.querySelectorAll('.product-image-stage .product-main-image')[imageIndex], document.querySelector('.view3d-stage'), imageUrl(photosOf(product)[0], 220));
     add(product, quantity);
+    swing(tag.current);
   }
+  function useQuantity(value) { setQuantity(value); tag.current?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); setTimeout(() => swing(tag.current), 450); }
   function orderNow() { if (inStock) noteOrder({ shop: store, items: [{ product, quantity }], url: orderUrl }); }
   function updateQuantity(value) { setQuantity(inStock ? Math.max(1, Math.min(product.stock, Number(value) || 1)) : 1); }
   async function share() {
@@ -148,49 +159,65 @@ export default function ProductPage() {
     try { if (navigator.share) await navigator.share(link); else { await navigator.clipboard.writeText(link.url); setMessage('Link copied'); } } catch {}
   }
 
-  return <div className="shell product-page">
-    <div className="breadcrumbs"><Link to="/">Home</Link><span>/</span><Link to={`/categories/${slugify(product.category)}`}>{product.category}</Link><span className="crumb-here">/</span><span className="crumb-here">{product.name}</span></div>
-    <div className="product-detail-layout">
-      <Presentation key={product.id} product={product} imageIndex={imageIndex} go={go} trackProps={trackProps}/>
-      <section className="product-purchase">
-        <ProductLabels product={product}/>
-        <div className="purchase-heading"><h1>{product.name}</h1><button type="button" className="share-button" onClick={share} aria-label={`Share ${product.name}`}><Share2 size={18}/></button></div>
-        {message && <div className="inline-success" role="status"><Check size={14}/>{message}</div>}
-        {summary && <p className="purchase-summary">{summary}</p>}
-        {product.reviewCount > 0 && <div className="rating-row"><Star size={14} fill="currentColor"/> {product.rating} <span>({product.reviewCount} reviews)</span></div>}
-        <div className="detail-price">{money(product.price)} <span>/ {product.unit}</span>{cutOf(product) > 0 && <s><span className="visually-hidden">Before: RWF </span>{product.wasPrice.toLocaleString('en-US')}</s>}</div>
-        <Options product={product} market={market}/>
-        <div className={`availability-note ${isLow(product) ? 'is-low' : ''}`}>{!inStock ? 'Out of stock. Ask the shop when it is back.' : isLow(product) ? <><b>Only {product.stock} left</b><span>{product.stock === 1 ? 'Message the shop to ask them to keep it for you.' : 'Message the shop to ask them to keep one for you.'}</span></> : <><span className="availability-dot"/>In stock, {product.stock < 1e5 ? `${product.stock.toLocaleString('en-US')} ${product.unit}s available` : 'a large quantity available'}</>}</div>
-        <label className="quantity-label">Quantity <div className="quantity-stepper">
-          <button aria-label="Decrease quantity" disabled={quantity <= 1 || !inStock} onClick={() => updateQuantity(quantity - 1)}><Minus size={14}/></button>
-          <input type="number" min="1" max={Math.max(1, product.stock)} value={quantity} disabled={!inStock} onChange={event => updateQuantity(event.target.value)}/>
-          <button aria-label="Increase quantity" disabled={quantity >= product.stock || !inStock} onClick={() => updateQuantity(quantity + 1)}><Plus size={14}/></button>
-        </div></label>
-        <button ref={buyRef} className="button-amber purchase-button" disabled={!inStock} onClick={addToBasket}><ShoppingBag size={17}/> Add to basket <span>{money(product.price * quantity)}</span></button>
-        {store.phone && <a className="button-whatsapp contact-seller" href={orderUrl} target="_blank" rel="noopener noreferrer" onClick={orderNow}><MessageCircle size={16}/> {inStock ? 'Order on WhatsApp' : 'Ask when it is back'}</a>}
-        <a className="button-outline contact-seller" href={store.phone ? telUrl(store.phone) : whatsappUrl(supportPhone, `Hello BereProperty, I have a question about “${product.name}”.`)}><Phone size={15}/> {store.phone ? 'Call the shop' : 'Ask BereProperty'}</a>
-        <div className="buyer-promise"><ShieldCheck size={17}/><span><b>Pay the shop, not this site</b><small>Agree on stock, delivery and payment with the shop before you pay.</small></span></div>
-        <div className="purchase-about">
-          <Link to={shopLink} className="detail-store"><span className="store-avatar"><Store size={18}/></span><span><b>{store.name || 'Local shop'}</b><small><MapPin size={12}/>{place(store)}</small></span>{store.verified && <Verified/>}<ArrowRight size={15}/></Link>
-          <p className="detail-description">{product.description || 'Ask the shop about size, price for larger orders and delivery.'}</p>
+  const inBasket = items.find(item => String(item.product.id) === String(product.id))?.quantity || 0;
+  const cloth = clothOf(product.category), look = tint ? { ...cloth, ...tint } : cloth;
+  const sameShop = others.filter(item => shopLink === `/stores/${(item.seller || item.store || {}).slug || slugify((item.seller || item.store || {}).name || 'supplier')}`), kin = related.filter(item => !sameShop.slice(0, 5).includes(item));
+  const sized = Boolean(size.w && (size.h || size.d));
+
+  return <div className="item-page" style={{ '--h': look.h, '--s': `${look.s}%` }}>
+    <div className="item-stage">
+      <Cloth cloth={look}/>
+      <div className="shell">
+        <div className="breadcrumbs"><Link to="/">Home</Link><span>/</span><Link to={`/categories/${slugify(product.category)}`}>{product.category}</Link><span className="crumb-here">/</span><span className="crumb-here">{product.name}</span></div>
+        <div className="item-grid">
+          <Presentation key={product.id} product={product} imageIndex={imageIndex} go={go} trackProps={trackProps}/>
+          <section className="item-buy" aria-label="Buy">
+            <ProductLabels product={product}/>
+            <div className="purchase-heading"><h1>{product.name}</h1><button type="button" className="share-button" onClick={share} aria-label={`Share ${product.name}`}><Share2 size={18}/></button></div>
+            {message && <div className="inline-success" role="status"><Check size={14}/>{message}</div>}
+            <Link to={shopLink} className="item-shop"><span className="store-avatar"><Store size={18}/></span><span><b>{store.name || 'Local shop'}</b><small>{place(store)}</small></span>{store.verified && <Verified/>}<ArrowRight size={16}/></Link>
+            {product.reviewCount > 0 && <div className="rating-row"><Star size={14} fill="currentColor"/> {product.rating} <span>({product.reviewCount} reviews)</span></div>}
+            <Options product={product} market={market}/>
+            <div className="price-tag" ref={tag}>
+              <svg className="tag-cord" viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 8C50 52 110 -22 200 50M0 8C44 66 120 -6 200 50"/></svg>
+              <div className="tag-top"><i aria-hidden="true"/>
+                <p className="tag-price">{cutOf(product) > 0 && <s><span className="visually-hidden">Before: RWF </span>{product.wasPrice.toLocaleString('en-US')}</s>}<small>RWF</small><strong>{product.price.toLocaleString('en-US')}</strong><span>/ {product.unit}</span></p>
+                <p className={`tag-stock ${!inStock ? 'is-out' : isLow(product) ? 'is-low' : ''}`}>{!inStock ? 'Out of stock. Ask the shop when it is back.' : isLow(product) ? <><b>Only {product.stock} left.</b> Ask the shop to keep {product.stock === 1 ? 'it' : 'one'} for you.</> : <><i/>In stock, {product.stock < 1e5 ? `${product.stock.toLocaleString('en-US')} ${product.unit}${product.stock === 1 ? '' : 's'} available` : 'a large quantity available'}</>}</p>
+                {inStock && <div className="tag-actions"><div className="quantity-stepper">
+                  <button aria-label="Decrease quantity" disabled={quantity <= 1} onClick={() => updateQuantity(quantity - 1)}><Minus size={16}/></button>
+                  <input type="number" aria-label="Quantity" min="1" max={Math.max(1, product.stock)} value={quantity} onChange={event => updateQuantity(event.target.value)}/>
+                  <button aria-label="Increase quantity" disabled={quantity >= product.stock} onClick={() => updateQuantity(quantity + 1)}><Plus size={16}/></button>
+                </div>
+                <button ref={buyRef} className="button-amber purchase-button" onClick={addToBasket}><ShoppingBag size={18}/> Add to basket</button></div>}
+                {inStock && (quantity > 1 || inBasket > 0) && <p className="tag-total" role="status">{quantity > 1 && <span>{quantity} × {product.price.toLocaleString('en-US')} = <b>{money(product.price * quantity)}</b></span>}{inBasket > 0 && <Link to="/cart"><Check size={16}/>{inBasket} in your basket</Link>}</p>}
+              </div>
+              <div className="tag-stub">
+                {store.phone ? <><a className="tag-whatsapp" href={orderUrl} target="_blank" rel="noopener noreferrer" onClick={orderNow}><MessageCircle size={24}/><span><b>{inStock ? 'Order on WhatsApp' : 'Ask when it is back'}</b><small>{inStock ? 'No account needed' : 'The message is already written'}</small></span></a><a className="tag-call" href={telUrl(store.phone)}><Phone size={20}/>Call</a></>
+                  : <a className="tag-whatsapp" href={whatsappUrl(supportPhone, `Hello BereProperty, I have a question about “${product.name}”.`)} target="_blank" rel="noopener noreferrer"><MessageCircle size={24}/><span><b>Ask BereProperty</b><small>We answer on WhatsApp</small></span></a>}
+              </div>
+            </div>
+            <p className="item-promise"><ShieldCheck size={19}/><span><b>You pay the shop, not this site.</b> Agree on stock, delivery and payment first.</span></p>
+          </section>
         </div>
-      </section>
+      </div>
     </div>
     <div className={`mobile-purchase-bar ${barHidden ? 'is-hidden' : ''}`} inert={barHidden}>
-      <div className="mobile-purchase-total"><small>{quantity} × {product.unit} · Total</small><b>{money(product.price * quantity)}</b></div>
+      <div className="mobile-purchase-total"><small>{quantity} × {product.unit}</small><b>{money(product.price * quantity)}</b></div>
       {store.phone && inStock && <a className="mobile-whatsapp" href={orderUrl} target="_blank" rel="noopener noreferrer" onClick={orderNow} aria-label="Order on WhatsApp"><MessageCircle size={21}/></a>}
       <button className="button-amber" disabled={!inStock} onClick={addToBasket}><ShoppingBag size={16}/>{inStock ? 'Add to basket' : 'Out of stock'}</button>
     </div>
-    <section className="product-lower-grid">
-      <div><h2>Details</h2>
-        {specs.map(([label, value]) => <div className="spec-row" key={label}><span>{label}</span><b>{value}</b></div>)}
-        <div className="spec-row"><span>Category</span><b>{product.category}</b></div>
-        <div className="spec-row"><span>Sold by</span><Link to={shopLink}>{store.name || 'Local shop'}</Link></div>
-        <div className="spec-row"><span>Return terms</span><b>{product.refundPolicy || 'Ask the shop'}</b></div>
+    <div className="shell">
+      <section className="item-about">
+        <div><h2>About it</h2><p>{product.description || 'The shop has not written a description yet. Ask about the size, the material and delivery.'}</p>{store.verified && <p className="item-verified"><Verified/>{VERIFIED_MEANS}</p>}</div>
+        <dl>{specs.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}<div><dt>Category</dt><dd><Link to={`/categories/${slugify(product.category)}`}>{product.category}</Link></dd></div><div><dt>Returns</dt><dd>{product.refundPolicy || 'Ask the shop'}</dd></div></dl>
+      </section>
+      <div className={`item-help ${sized || soldByArea(product) ? '' : 'is-two'}`}>
+        {soldByArea(product) ? <AreaCheck product={product} onUse={useQuantity}/> : sized && <FitCheck size={size} name={product.name}/>}
+        <AskShop product={product} store={store} quantity={quantity} sized={sized}/>
       </div>
-      <div className="seller-card"><h3>{store.name || 'Local shop'}</h3><p><MapPin size={13}/>{place(store)}</p><Link to={shopLink} className="text-link">Visit shop <ArrowRight size={14}/></Link>{store.verified && <div className="seller-trust"><Verified/><small>{VERIFIED_MEANS}</small></div>}</div>
-    </section>
-    <AdSlot place="product" count={2} avoid={[product, ...related]}/>
-    {related.length > 0 && <section className="home-section related-products"><div className="home-heading"><h2>More products</h2><Link to="/shop" className="text-link">See all products <ArrowRight size={15}/></Link></div><div className="products-grid">{related.map(item => <ProductCard key={item.id} product={item}/>)}</div></section>}
+      {sameShop.length > 1 && <section className="item-more"><div className="home-heading"><h2>More from {store.name}</h2><Link to={shopLink} className="text-link">Visit the shop <ArrowRight size={15}/></Link></div><div className="products-grid">{sameShop.slice(0, 5).map(item => <ProductCard key={item.id} product={item}/>)}</div></section>}
+      <AdSlot place="product" count={2} avoid={[product, ...related, ...sameShop.slice(0, 5)]}/>
+      {kin.length > 0 && <section className="item-more"><div className="home-heading"><h2>{kin[0].category === product.category ? 'Similar products' : 'Other products'}</h2><Link to={kin[0].category === product.category ? `/categories/${slugify(product.category)}` : '/shop'} className="text-link">See all <ArrowRight size={15}/></Link></div><div className="products-grid">{kin.map(item => <ProductCard key={item.id} product={item}/>)}</div></section>}
+    </div>
   </div>;
 }

@@ -170,7 +170,7 @@ export default function Guide() {
     if (quiet || page !== 'product' || count || sessionStorage.getItem('bereproperty-asked')) return;
     let wait;
     const begin = () => {
-      const ask = document.querySelector('.product-purchase .button-whatsapp');
+      const ask = document.querySelector('.item-buy .tag-whatsapp');
       if (!ask) return;
       if (!free()) { wait = setTimeout(begin, 5000); return; }
       sessionStorage.setItem('bereproperty-asked', '1');
