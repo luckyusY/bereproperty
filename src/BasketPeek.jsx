@@ -45,7 +45,7 @@ function Agaseke({ photo, mood }) {
   </div>;
 }
 
-// The basket link in the header. It opens a small panel when something is added, and once when a buyer comes back to a basket they left.
+// The basket link in the header; phones have theirs in the bottom menu. It opens a small panel when something is added, and once when a buyer comes back to a basket they left.
 export function BasketLink() {
   const { items, count, subtotal, lastAdded, ready, refresh } = useCart();
   const { pathname } = useLocation();
@@ -94,6 +94,7 @@ export function BasketLink() {
     return () => clearTimeout(wait);
   }, [count, quiet, calling]);
 
+  useEffect(() => { document.body.dataset.calling = calling; }, [calling]);
   useEffect(() => { document.body.classList.toggle('has-basket-peek', Boolean(panel)); if (panel) popup.open = 'basket'; else if (popup.open === 'basket') popup.open = ''; }, [panel]);
   useEffect(() => {
     if (!panel) return;

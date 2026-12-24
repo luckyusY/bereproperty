@@ -1319,3 +1319,53 @@ h1 .verified{font-size:15px}.store-verified{display:flex;flex-wrap:wrap;align-it
 @keyframes firework{0%{stroke-dashoffset:.3;opacity:0}5%{opacity:1}38%{opacity:1}52%,100%{stroke-dashoffset:-.95;opacity:0}}
 @media(max-width:760px){.scene-sky{width:max(100cqw,160cqh);aspect-ratio:1.6}.scene-sky :is(i,svg){left:var(--px)}.scene-sky i{width:22px;height:22px}}
 @media(prefers-reduced-motion:reduce){.scene-sky :is(i,line){animation:none!important}}
+
+/* Logo: the mark on dark green, and the name in two colours so it reads as two words */
+.brand-symbol{background:var(--forest);color:var(--amber);box-shadow:none}.brand-light .brand-symbol,.admin-brand>span{background:var(--amber);color:var(--forest)}
+.brand-mark{display:block;width:100%;height:100%}
+.brand-name>span,.boot-brand>span{color:var(--green)}.brand-light .brand-name>span{color:var(--amber)}
+
+/* Phone menu, like an app. --menu is its height, so every bar at the bottom sits on top of it */
+.app-menu{display:none}
+@media(max-width:760px){
+  :root{--menu:calc(62px + env(safe-area-inset-bottom))}
+  body{padding-bottom:var(--menu)}
+  .app-menu{position:fixed;z-index:10;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:var(--menu);padding-bottom:env(safe-area-inset-bottom);background:#fff;box-shadow:0 -1px 0 var(--line),0 -8px 24px #14251b17}
+  .app-menu:before{content:"";position:absolute;top:7px;left:calc(10% - 28px);width:56px;height:30px;border-radius:15px;background:var(--forest);translate:calc(var(--at)*20vw) 0;transition:translate .32s cubic-bezier(.3,1.25,.5,1)}
+  .app-menu[data-none]:before{display:none}
+  .app-menu a{position:relative;display:grid;justify-items:center;align-content:start;gap:2px;padding-top:7px;color:var(--ink-2);font:600 13px/18px var(--body);text-decoration:none;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+  .app-menu i{position:relative;display:grid;place-items:center;width:56px;height:30px;transition:color .2s}
+  .app-menu a:active i{scale:.9}
+  .app-menu [aria-current]{color:var(--ink);font-weight:700}.app-menu [aria-current] i{color:var(--amber)}
+  .app-menu b{position:absolute;top:-3px;left:31px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;display:grid;place-items:center;background:var(--amber);color:var(--ink);box-shadow:0 0 0 2px #fff;font:800 13px/1 var(--body)}
+  .app-menu a:focus-visible{outline:3px solid var(--forest);outline-offset:-3px;border-radius:12px}
+  body[data-calling="1"] .tab-basket i{animation:basketCall1 1.1s}body[data-calling="2"] .tab-basket i{animation:basketCall2 1.1s}
+  .nav-main>.brand{order:-1;font-size:21px;gap:8px}.nav-main>.mobile-icon{order:3;margin-left:auto}
+  .nav-actions{gap:0}.nav-actions>a,.basket-spot>.nav-cart,.primary-nav-open .nav-saved-text{display:none}
+  .basket-spot{position:static}
+  .basket-peek{position:fixed;top:auto;right:14px;bottom:calc(var(--menu) + 14px);left:14px;width:auto;transform-origin:50% 100%}
+  .basket-peek:before{top:auto;right:auto;bottom:-8px;left:calc(50% - 8px);border:solid var(--forest);border-width:0 1.5px 1.5px 0;border-radius:0 0 3px}
+  .order-bar{left:8px;right:8px;bottom:calc(var(--menu) + 7px);min-height:54px;padding:5px 6px 5px 8px;border-radius:14px}.order-bar-photos img{width:38px;height:38px}.order-bar-go{min-height:44px}
+  .has-order-bar{padding-bottom:calc(var(--menu) + 72px)}
+  .mobile-purchase-bar{bottom:var(--menu);padding-block:8px}
+}
+@media(prefers-reduced-motion:reduce){.app-menu:before{transition:none}.app-menu .tab-basket i{animation:none!important}}
+
+/* Holiday logo: drawings laid over the mark and the letters. They take no space, move once for under five seconds, then rest */
+.brand-symbol,.brand-name{position:relative}
+.brand-art{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.brand-wire{fill:none;stroke:#4a6153;stroke-width:3.5;stroke-linecap:round}.brand-light .brand-wire{stroke:#a9bcae}
+.brand-star,.brand-burst{transform-box:fill-box;transform-origin:center}.brand-minute{transform-box:fill-box;transform-origin:bottom}
+@media(prefers-reduced-motion:no-preference){
+  .site-header .brand-hat{animation:hat-on .7s .25s cubic-bezier(.3,1.5,.5,1) backwards}
+  .site-header .brand-light-bulb{animation:bulb 1.1s calc(.7s + var(--turn)*.09s) 2 backwards}
+  .site-header .brand-star{animation:star-in .9s 1.5s cubic-bezier(.3,1.6,.5,1) backwards}
+  .site-header .brand-flag{animation:bulb .5s calc(.6s + var(--turn)*.06s) backwards}
+  .site-header .brand-minute{animation:to-midnight 1.6s .6s cubic-bezier(.5,0,.3,1) backwards}
+  .site-header .brand-burst{animation:burst-out 1s 2.1s cubic-bezier(.15,.8,.3,1) 2 backwards}
+}
+@keyframes hat-on{from{opacity:0;transform:translateY(-14px) rotate(16deg)}}
+@keyframes bulb{0%{opacity:.2}55%{opacity:1}75%{opacity:.45}}
+@keyframes star-in{from{opacity:0;transform:scale(.2) rotate(-90deg)}}
+@keyframes to-midnight{from{transform:rotate(-150deg)}}
+@keyframes burst-out{from{opacity:0;transform:scale(.15)}}

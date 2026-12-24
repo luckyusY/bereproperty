@@ -15,7 +15,9 @@ export function BuyingSteps({ done }) {
   return <ol className="buying-steps" aria-label={`Step ${Math.min(done + 1, 3)} of 3`}>{stages.map((stage, index) => <li key={stage} className={index < done ? 'is-done' : index === done ? 'is-now' : ''}><i>{index < done ? <Check size={13} strokeWidth={3.5}/> : index + 1}</i>{stage}</li>)}</ol>;
 }
 
-const seen = element => { if (!element?.checkVisibility?.({ visibilityProperty: true })) return false; const box = element.getBoundingClientRect(); return box.bottom > 140 && box.top < innerHeight - 8; };
+// Phones have a menu along the bottom edge, and nothing behind it counts as seen.
+const floor = () => innerHeight - (document.querySelector('.app-menu')?.offsetHeight || 0);
+const seen = element => { if (!element?.checkVisibility?.({ visibilityProperty: true })) return false; const box = element.getBoundingClientRect(); return box.bottom > 140 && box.top < floor() - 8; };
 const firstSeen = selector => [...document.querySelectorAll(selector)].find(element => !element.disabled && !element.closest('[inert]') && seen(element));
 
 const tips = {
@@ -42,7 +44,7 @@ function Tip({ name, focus, onClose, onSkip }) {
       box.style.visibility = ring.current.style.visibility = button ? 'visible' : 'hidden';
       if (!button) return;
       const at = button.getBoundingClientRect(), wide = document.documentElement.clientWidth;
-      const above = at.top - box.offsetHeight - 18 > 132 || at.bottom + box.offsetHeight + 18 > innerHeight;
+      const above = at.top - box.offsetHeight - 18 > 132 || at.bottom + box.offsetHeight + 18 > floor();
       const left = Math.max(12, Math.min(wide - box.offsetWidth - 12, at.left + at.width / 2 - box.offsetWidth / 2));
       box.style.transform = `translate(${left}px, ${above ? at.top - box.offsetHeight - 16 : at.bottom + 16}px)`;
       box.style.setProperty('--point', `${Math.max(22, Math.min(box.offsetWidth - 22, at.left + at.width / 2 - left))}px`);

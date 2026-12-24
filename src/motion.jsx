@@ -18,7 +18,7 @@ export function CountBadge({ count }) {
 
 // Sends a small copy of the product photo to the basket, so it is clear where it went.
 export function flyToBasket(photo, from3d, picture) {
-  const basket = document.querySelector('.nav-cart');
+  const basket = [...document.querySelectorAll('.tab-basket i, .nav-cart')].find(place => place.checkVisibility());
   const start = photo || from3d;
   if (!start || !basket || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const from = start.getBoundingClientRect();
