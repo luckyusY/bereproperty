@@ -6,6 +6,7 @@ import { api } from '../api.js';
 import { MARK } from '../Brand.jsx';
 import { readSavedProducts, useMarket } from '../components.jsx';
 import { useAuth, useCart } from '../contexts.jsx';
+import { imageUrl } from '../data.js';
 import { dayInKigali, startOfDay } from '../festive/calendar.js';
 import Fireworks from '../festive/Fireworks.jsx';
 import { useStill } from '../festive/still.js';
@@ -15,6 +16,18 @@ import { greetingFor, noteSaved, ownNews, savedFacts } from './news.js';
 import PopupCard from './PopupCard.jsx';
 import { beginVisit, choose, drop, occupied, popup, quietPage, remember, rested, take } from './rules.js';
 
+// A pop-up opens only when its picture is here, also on a slow connection.
+const arrived = new Map();
+function pictureReady(item) {
+  const from = item.photo ? imageUrl(item.photo, 760) : `/graphics/${item.picture || 'gift'}.webp`;
+  if (!arrived.has(from)) {
+    arrived.set(from, false);
+    const image = new Image();
+    image.onload = image.onerror = () => arrived.set(from, true);
+    image.src = from;
+  }
+  return arrived.get(from);
+}
 const small = () => matchMedia('(max-width: 760px)').matches;
 // Written by an administrator: the parts have the names of the form there.
 export const fromAdmin = item => ({ ...item, id: `own-${item._id}`, own: item._id, button: item.buttonLabel, photo: item.image?.url || '', countdown: item.countdownTo ? Date.parse(item.countdownTo) : 0, weight: 60 });
@@ -75,7 +88,9 @@ export default function Popups() {
     if (busy || showing || on || popup.open || quietPage(path) || document.visibilityState !== 'visible' || occupied() || !rested()) return;
     const news = ownNews({ ...rest, ...visit, user: person, market: known.items, off, saved: readSavedProducts(), facts: savedFacts(), waiting: Boolean(unansweredOrder()), phone: small() });
     const next = choose([...items, ...news], { path, user: person, leaving, half: page.current.half, seconds: (Date.now() - page.current.since) / 1000 });
-    if (next) open(next);
+    if (next && pictureReady(next)) open(next);
+    // The one for leaving has to be ready before it is needed.
+    if (!leaving && !small()) news.filter(one => one.moment === 'leaving').forEach(pictureReady);
   };
   useEffect(() => { page.current = { since: Date.now(), half: false }; }, [pathname]);
   useEffect(() => {

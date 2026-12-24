@@ -13,6 +13,8 @@ import rateLimit from 'express-rate-limit';
 import Banner, { bannerColours } from './models/Banner.js';
 import AdminAudit from './models/AdminAudit.js';
 import Ask from './models/Ask.js';
+import Popup, { popupChoices } from './models/Popup.js';
+import Setting from './models/Setting.js';
 import Product from './models/Product.js';
 import User from './models/User.js';
 import Store from './models/Store.js';
@@ -209,7 +211,7 @@ async function auditedChange({ actor, action, targetType, targetId, summary, cha
   let result;
   try {
     await session.withTransaction(async () => {
-      const model = { user: User, store: Store, product: Product, order: Order, banner: Banner }[targetType];
+      const model = { user: User, store: Store, product: Product, order: Order, banner: Banner, popup: Popup, setting: Setting }[targetType];
       const original = await model.findById(targetId).session(session).lean();
       result = await mutate(session);
       const fieldMap = Object.fromEntries(Object.keys(changes).map(key => [key, key === 'status' && targetType === 'user' ? 'isActive' : key]));
@@ -827,6 +829,96 @@ app.delete('/api/admin/banners/:id', adminOriginCheck, ...adminOnly, adminMutati
     if (banner.image) await discardPhotos([banner.image]);
     res.json({ ok: true });
   } catch (error) { adminError(res, error, 'Could not delete the banner'); }
+});
+
+// Pop-ups written by administrators, and the switches for the ready-made ones.
+const popupGroups = ['greeting', 'saved', 'basket', 'fresh', 'install', 'verify'];
+const popupStatRateLimit = rateLimit({ windowMs: 60 * 60 * 1000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many requests. Please try again later.' } });
+app.get('/api/popups', async (_req, res) => {
+  const now = new Date();
+  const [items, setting] = await Promise.all([
+    Popup.find({ isActive: true, $and: [{ $or: [{ startsAt: null }, { startsAt: { $lte: now } }] }, { $or: [{ endsAt: null }, { endsAt: { $gte: now } }] }] }).sort({ createdAt: -1 }).limit(10).select('-shown -used -closed -isActive -createdAt -updatedAt -startsAt -endsAt -__v').lean(),
+    Setting.findOne({ key: 'popups' }).lean(),
+  ]);
+  res.json({ items, off: setting?.off || [] });
+});
+app.post('/api/popups/:id/:what', popupStatRateLimit, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id) || !['shown', 'used', 'closed'].includes(req.params.what)) return res.status(404).json({ error: 'Pop-up not found' });
+  await Popup.updateOne({ _id: req.params.id, isActive: true }, { $inc: { [req.params.what]: 1 } }, { timestamps: false });
+  res.status(204).end();
+});
+const popupFields = req => {
+  const text = key => String(req.body[key] || '').trim();
+  const fields = { title: text('title'), accent: text('accent'), text: text('text'), buttonLabel: text('buttonLabel'), link: bannerLink(req.body.link, req), countdownLabel: text('countdownLabel'), countdownTo: bannerDay(req.body.countdownOn, '00:00:00'), startsAt: bannerDay(req.body.startsOn, '00:00:00'), endsAt: bannerDay(req.body.endsOn, '23:59:59') };
+  for (const [key, list] of Object.entries(popupChoices)) {
+    fields[key] = text(key) || list[0];
+    if (!list.includes(fields[key])) throw badRequest('Choose one of the options in each list');
+  }
+  if (!fields.title) throw badRequest('Write a headline for the pop-up');
+  for (const [key, limit] of Object.entries({ title: 60, accent: 40, text: 240, buttonLabel: 28, link: 500, countdownLabel: 40 })) if (fields[key].length > limit) throw badRequest(`Use at most ${limit} characters there`);
+  if (Boolean(fields.buttonLabel) !== Boolean(fields.link)) throw badRequest('A button needs both words and a link');
+  if (fields.startsAt && fields.endsAt && fields.endsAt < fields.startsAt) throw badRequest('The last day must be after the first day');
+  return fields;
+};
+app.get('/api/admin/popups', ...adminOnly, async (_req, res) => {
+  const [items, setting] = await Promise.all([Popup.find().sort({ createdAt: -1 }).limit(100).lean(), Setting.findOne({ key: 'popups' }).lean()]);
+  res.json({ items, off: setting?.off || [] });
+});
+app.put('/api/admin/popups/ready-made', adminOriginCheck, ...adminOnly, adminMutationRateLimit, async (req, res) => {
+  try {
+    if (!Array.isArray(req.body.off) || req.body.off.some(group => !popupGroups.includes(group))) throw badRequest('Choose from the list');
+    const off = [...new Set(req.body.off)];
+    const setting = await Setting.findOneAndUpdate({ key: 'popups' }, { $setOnInsert: { off: [] } }, { upsert: true, new: true }).lean();
+    await auditedChange({ actor: req.user, action: 'setting.popups', targetType: 'setting', targetId: setting._id, summary: off.length ? `Switched off ready-made pop-ups: ${off.join(', ')}` : 'Switched on all ready-made pop-ups', changes: { off }, mutate: session => Setting.findByIdAndUpdate(setting._id, { off }, { new: true, session }).lean() });
+    res.json({ off });
+  } catch (error) { adminError(res, error, 'Could not save this'); }
+});
+app.post('/api/admin/popups', adminOriginCheck, ...adminOnly, adminMutationRateLimit, requireUploadConfig, upload.single('image'), async (req, res) => {
+  let image = null;
+  try {
+    const fields = popupFields(req);
+    if (req.body.photo === 'new') image = await uploadBannerPhoto(req);
+    const _id = new mongoose.Types.ObjectId();
+    const popup = await auditedChange({ actor: req.user, action: 'popup.create', targetType: 'popup', targetId: _id, summary: `Added the pop-up ${fields.title}`, changes: fields, mutate: async session => (await Popup.create([{ _id, ...fields, image }], { session }))[0] });
+    res.status(201).json({ popup });
+  } catch (error) {
+    if (image) await discardPhotos([image]);
+    adminError(res, error, 'Could not add the pop-up');
+  }
+});
+app.put('/api/admin/popups/:id', adminOriginCheck, ...adminOnly, adminMutationRateLimit, requireUploadConfig, upload.single('image'), async (req, res) => {
+  let uploaded = null;
+  try {
+    const current = mongoose.isValidObjectId(req.params.id) && await Popup.findById(req.params.id).lean();
+    if (!current) throw notFound('Pop-up not found');
+    const fields = popupFields(req);
+    if (req.body.photo === 'new') uploaded = await uploadBannerPhoto(req);
+    const image = uploaded || (req.body.photo === 'none' ? null : current.image);
+    const popup = await auditedChange({ actor: req.user, action: 'popup.edit', targetType: 'popup', targetId: current._id, summary: `Edited the pop-up ${fields.title}`, changes: { ...fields, image }, mutate: async session => await Popup.findByIdAndUpdate(current._id, { ...fields, image }, { new: true, runValidators: true, session }).lean() || Promise.reject(notFound('Pop-up not found')) });
+    uploaded = null;
+    if (current.image && current.image.publicId !== image?.publicId) await discardPhotos([current.image]);
+    res.json({ popup });
+  } catch (error) {
+    if (uploaded) await discardPhotos([uploaded]);
+    adminError(res, error, 'Could not save the pop-up');
+  }
+});
+app.patch('/api/admin/popups/:id', adminOriginCheck, ...adminOnly, adminMutationRateLimit, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw notFound('Pop-up not found');
+    if (typeof req.body.isActive !== 'boolean') throw badRequest('Choose to show or hide the pop-up');
+    const { isActive } = req.body;
+    const popup = await auditedChange({ actor: req.user, action: 'popup.visibility', targetType: 'popup', targetId: req.params.id, summary: isActive ? 'Turned a pop-up on' : 'Hid a pop-up', changes: { isActive }, mutate: async session => await Popup.findByIdAndUpdate(req.params.id, { isActive }, { new: true, session }).lean() || Promise.reject(notFound('Pop-up not found')) });
+    res.json({ popup });
+  } catch (error) { adminError(res, error, 'Could not update the pop-up'); }
+});
+app.delete('/api/admin/popups/:id', adminOriginCheck, ...adminOnly, adminMutationRateLimit, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw notFound('Pop-up not found');
+    const popup = await auditedChange({ actor: req.user, action: 'popup.delete', targetType: 'popup', targetId: req.params.id, summary: 'Deleted a pop-up', changes: { title: null }, mutate: async session => await Popup.findByIdAndDelete(req.params.id, { session }).lean() || Promise.reject(notFound('Pop-up not found')) });
+    if (popup.image) await discardPhotos([popup.image]);
+    res.json({ ok: true });
+  } catch (error) { adminError(res, error, 'Could not delete the pop-up'); }
 });
 
 app.use((error, _req, res, _next) => {
