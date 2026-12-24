@@ -5,6 +5,7 @@ import * as m from 'motion/react-m';
 import BannerStage, { OrderChat } from './Banners.jsx';
 import { riseIn } from './motion.jsx';
 import { byCategory, groupBy, LoadFailed, photoOf, ProductCard, ProductSkeletons, showPlaceholder, useMarket } from './components.jsx';
+import AdSlot from './ads/AdSlot.jsx';
 import { imageUrl, slugify, supportPhone, whatsappUrl } from './data.js';
 import { familyOf, spread } from './shapes.js';
 import { Verified } from './Verified.jsx';
@@ -65,6 +66,7 @@ export default function HomePage() {
     </div>
 
     {failed ? <section className="shell home-section"><LoadFailed/></section> : <Shelf title="New products" to="/shop?sort=newest" tone="amber" items={newest} loading={loading} count={newest.length >= 12 ? 12 : 6}/>}
+    <AdSlot place="home1" count={2} className="shell"/>
 
     <ul className="shell facts">
       <li><UserRound/><span><b>No account needed</b>Order as a guest</span></li>
@@ -73,7 +75,7 @@ export default function HomePage() {
       <li><Truck/><span><b>Delivery</b>Agree it with the shop</span></li>
     </ul>
 
-    {shelves.map(([name, products], index) => <Shelf key={name} title={name} to={`/categories/${slugify(name)}`} tone={['forest', 'teal', 'clay', 'forest'][index]} items={spread(products)} count={12} ask="Another size or model?"/>)}
+    {shelves.map(([name, products], index) => <React.Fragment key={name}><Shelf title={name} to={`/categories/${slugify(name)}`} tone={['forest', 'teal', 'clay', 'forest'][index]} items={spread(products)} count={12} ask="Another size or model?"/>{index === 0 && <AdSlot place="home2" count={2} className="shell"/>}</React.Fragment>)}
 
     {shops.length > 0 && <section className="shell shelf tone-plain">
       <header><h2>Shops selling now</h2></header>
@@ -86,6 +88,7 @@ export default function HomePage() {
         </MotionLink>;
       })}</div>
     </section>}
+    <AdSlot place="home3" className="shell"/>
 
     <section className="shell home-section">
       <div className="home-heading"><h2>How ordering works</h2></div>

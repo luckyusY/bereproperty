@@ -15,6 +15,7 @@ import AdminAudit from './models/AdminAudit.js';
 import Ask from './models/Ask.js';
 import Popup, { popupChoices } from './models/Popup.js';
 import Setting from './models/Setting.js';
+import Ad, { adKinds, adPaints, adPlaces, adSpeeds } from './models/Ad.js';
 import Product from './models/Product.js';
 import User from './models/User.js';
 import Store from './models/Store.js';
@@ -211,7 +212,7 @@ async function auditedChange({ actor, action, targetType, targetId, summary, cha
   let result;
   try {
     await session.withTransaction(async () => {
-      const model = { user: User, store: Store, product: Product, order: Order, banner: Banner, popup: Popup, setting: Setting }[targetType];
+      const model = { user: User, store: Store, product: Product, order: Order, banner: Banner, popup: Popup, setting: Setting, ad: Ad }[targetType];
       const original = await model.findById(targetId).session(session).lean();
       result = await mutate(session);
       const fieldMap = Object.fromEntries(Object.keys(changes).map(key => [key, key === 'status' && targetType === 'user' ? 'isActive' : key]));
@@ -919,6 +920,111 @@ app.delete('/api/admin/popups/:id', adminOriginCheck, ...adminOnly, adminMutatio
     if (popup.image) await discardPhotos([popup.image]);
     res.json({ ok: true });
   } catch (error) { adminError(res, error, 'Could not delete the pop-up'); }
+});
+
+// Moving ads. The website writes most of them itself from the products in stock; administrators add their own, and choose where and how fast all of them run.
+const adDefaults = { on: true, seconds: 9, off: [], places: {}, chosen: {} };
+const adName = name => typeof name === 'string' && (adKinds.includes(name) || /^p-[a-z0-9-]{1,90}$/.test(name) || name === 'wall-ask');
+const adStatRateLimit = rateLimit({ windowMs: 60 * 60 * 1000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many requests. Please try again later.' } });
+app.get('/api/ads', async (_req, res) => {
+  const now = new Date();
+  const [items, setting] = await Promise.all([
+    Ad.find({ isActive: true, $and: [{ $or: [{ startsAt: null }, { startsAt: { $lte: now } }] }, { $or: [{ endsAt: null }, { endsAt: { $gte: now } }] }] }).sort({ createdAt: -1 }).limit(12).select('title accent text buttonLabel link paint image places').lean(),
+    Setting.findOne({ key: 'ads' }).lean(),
+  ]);
+  res.json({ items, settings: { ...adDefaults, ...setting?.data } });
+});
+app.post('/api/ads/:id/:what', adStatRateLimit, async (req, res) => {
+  const { id, what } = req.params;
+  if (!['shown', 'used'].includes(what)) return res.status(404).json({ error: 'Ad not found' });
+  if (adKinds.includes(id)) await Setting.updateOne({ key: 'ads' }, { $inc: { [`counts.${id}.${what}`]: 1 } }, { upsert: true, timestamps: false });
+  else if (mongoose.isValidObjectId(id)) await Ad.updateOne({ _id: id, isActive: true }, { $inc: { [what]: 1 } }, { timestamps: false });
+  else return res.status(404).json({ error: 'Ad not found' });
+  res.status(204).end();
+});
+const adFields = req => {
+  const text = key => String(req.body[key] || '').trim();
+  const places = [...new Set(text('places').split(',').filter(Boolean))];
+  const fields = { title: text('title'), accent: text('accent'), text: text('text'), buttonLabel: text('buttonLabel'), link: bannerLink(req.body.link, req), paint: text('paint') || 'forest', places, startsAt: bannerDay(req.body.startsOn, '00:00:00'), endsAt: bannerDay(req.body.endsOn, '23:59:59') };
+  if (!fields.title) throw badRequest('Write a headline for the ad');
+  for (const [key, limit] of Object.entries({ title: 50, accent: 40, text: 120, buttonLabel: 24, link: 500 })) if (fields[key].length > limit) throw badRequest(`Use at most ${limit} characters there`);
+  if (!adPaints.includes(fields.paint)) throw badRequest('Choose one of the colours');
+  if (!places.length || places.some(place => !adPlaces.includes(place))) throw badRequest('Choose at least one place for the ad');
+  if (Boolean(fields.buttonLabel) !== Boolean(fields.link)) throw badRequest('A button needs both words and a link');
+  if (fields.startsAt && fields.endsAt && fields.endsAt < fields.startsAt) throw badRequest('The last day must be after the first day');
+  return fields;
+};
+// A GIF is kept as it is, so that it still moves. Photos are made smaller like everywhere else.
+const uploadMoving = buffer => new Promise((resolve, reject) => { cloudinary.uploader.upload_stream({ folder: 'bereproperty/ads', allowed_formats: ['gif'] }, (error, result) => error ? reject(error) : resolve(result)).end(buffer); });
+const uploadAdPicture = async req => {
+  if (!req.file) throw badRequest('Choose a photo or a GIF for the ad');
+  if (req.file.buffer.subarray(0, 4).toString('latin1') !== 'GIF8') return { ...await uploadBannerPhoto(req), moving: false };
+  const file = await uploadMoving(req.file.buffer).catch(() => { throw badRequest('The GIF could not be uploaded. Try a smaller one.'); });
+  return { url: file.secure_url, publicId: file.public_id, moving: true };
+};
+app.get('/api/admin/ads', ...adminOnly, async (_req, res) => {
+  const [items, setting] = await Promise.all([Ad.find().sort({ createdAt: -1 }).limit(100).lean(), Setting.findOne({ key: 'ads' }).lean()]);
+  res.json({ items, settings: { ...adDefaults, ...setting?.data }, counts: setting?.counts || {} });
+});
+app.put('/api/admin/ads/settings', adminOriginCheck, ...adminOnly, adminMutationRateLimit, async (req, res) => {
+  try {
+    const { on, seconds, off, places, chosen } = req.body, plain = value => value && typeof value === 'object' && !Array.isArray(value);
+    if (typeof on !== 'boolean' || !adSpeeds.includes(seconds)) throw badRequest('Choose from the list');
+    if (!Array.isArray(off) || off.length > 200 || !off.every(adName)) throw badRequest('Choose from the list');
+    if (!plain(places) || !Object.entries(places).every(([place, value]) => adPlaces.includes(place) && typeof value === 'boolean')) throw badRequest('Choose from the list of places');
+    if (!plain(chosen) || Object.keys(chosen).length > 200 || !Object.entries(chosen).every(([name, list]) => adName(name) && Array.isArray(list) && list.every(place => adPlaces.includes(place)))) throw badRequest('Choose from the list of places');
+    const data = { on, seconds, off: [...new Set(off)], places, chosen: Object.fromEntries(Object.entries(chosen).map(([name, list]) => [name, [...new Set(list)]])) };
+    const setting = await Setting.findOneAndUpdate({ key: 'ads' }, { $setOnInsert: { off: [] } }, { upsert: true, new: true }).lean();
+    await auditedChange({ actor: req.user, action: 'setting.ads', targetType: 'setting', targetId: setting._id, summary: on ? 'Changed where and how the moving ads run' : 'Switched off all moving ads', changes: { data }, mutate: session => Setting.findByIdAndUpdate(setting._id, { data }, { new: true, session }).lean() });
+    res.json({ settings: data });
+  } catch (error) { adminError(res, error, 'Could not save this'); }
+});
+app.post('/api/admin/ads', adminOriginCheck, ...adminOnly, adminMutationRateLimit, requireUploadConfig, upload.single('image'), async (req, res) => {
+  let image = null;
+  try {
+    const fields = adFields(req);
+    image = await uploadAdPicture(req);
+    const _id = new mongoose.Types.ObjectId();
+    const ad = await auditedChange({ actor: req.user, action: 'ad.create', targetType: 'ad', targetId: _id, summary: `Added the ad ${fields.title}`, changes: fields, mutate: async session => (await Ad.create([{ _id, ...fields, image }], { session }))[0] });
+    res.status(201).json({ ad });
+  } catch (error) {
+    if (image) await discardPhotos([image]);
+    adminError(res, error, 'Could not add the ad');
+  }
+});
+app.put('/api/admin/ads/:id', adminOriginCheck, ...adminOnly, adminMutationRateLimit, requireUploadConfig, upload.single('image'), async (req, res) => {
+  let uploaded = null;
+  try {
+    const current = mongoose.isValidObjectId(req.params.id) && await Ad.findById(req.params.id).lean();
+    if (!current) throw notFound('Ad not found');
+    const fields = adFields(req);
+    if (req.body.photo === 'new') uploaded = await uploadAdPicture(req);
+    const image = uploaded || current.image;
+    const ad = await auditedChange({ actor: req.user, action: 'ad.edit', targetType: 'ad', targetId: current._id, summary: `Edited the ad ${fields.title}`, changes: { ...fields, image }, mutate: async session => await Ad.findByIdAndUpdate(current._id, { ...fields, image }, { new: true, runValidators: true, session }).lean() || Promise.reject(notFound('Ad not found')) });
+    uploaded = null;
+    if (current.image && current.image.publicId !== image.publicId) await discardPhotos([current.image]);
+    res.json({ ad });
+  } catch (error) {
+    if (uploaded) await discardPhotos([uploaded]);
+    adminError(res, error, 'Could not save the ad');
+  }
+});
+app.patch('/api/admin/ads/:id', adminOriginCheck, ...adminOnly, adminMutationRateLimit, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw notFound('Ad not found');
+    if (typeof req.body.isActive !== 'boolean') throw badRequest('Choose to show or hide the ad');
+    const { isActive } = req.body;
+    const ad = await auditedChange({ actor: req.user, action: 'ad.visibility', targetType: 'ad', targetId: req.params.id, summary: isActive ? 'Turned an ad on' : 'Hid an ad', changes: { isActive }, mutate: async session => await Ad.findByIdAndUpdate(req.params.id, { isActive }, { new: true, session }).lean() || Promise.reject(notFound('Ad not found')) });
+    res.json({ ad });
+  } catch (error) { adminError(res, error, 'Could not update the ad'); }
+});
+app.delete('/api/admin/ads/:id', adminOriginCheck, ...adminOnly, adminMutationRateLimit, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw notFound('Ad not found');
+    const ad = await auditedChange({ actor: req.user, action: 'ad.delete', targetType: 'ad', targetId: req.params.id, summary: 'Deleted an ad', changes: { title: null }, mutate: async session => await Ad.findByIdAndDelete(req.params.id, { session }).lean() || Promise.reject(notFound('Ad not found')) });
+    if (ad.image) await discardPhotos([ad.image]);
+    res.json({ ok: true });
+  } catch (error) { adminError(res, error, 'Could not delete the ad'); }
 });
 
 app.use((error, _req, res, _next) => {

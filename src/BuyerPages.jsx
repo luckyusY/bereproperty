@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Check, Heart, MapPin, MessageCircle, Minus, PackageCheck, Phone, Plus, ShieldCheck, ShoppingBag, Store, Trash2 } from 'lucide-react';
+import AdSlot from './ads/AdSlot.jsx';
 import { api } from './api.js';
 import { groupBy, LoadFailed, Loading, photoOf, PlaceFields, ProductCard, ProductSkeletons, readSavedProducts, showPlaceholder } from './components.jsx';
 import { useAuth, useCart } from './contexts.jsx';
@@ -73,7 +74,7 @@ export function CartPage() {
   useEffect(() => { if (itemIds) cart.refresh().then(changes => changes.length && setNotes(current => [...current, ...changes])); }, [itemIds === '']);
 
   const notice = notes.length > 0 && <div className="basket-notice" role="status">{notes.map(note => <p key={note}>{note}</p>)}</div>;
-  if (!cart.items.length) return <div className="shell cart-page">{notice}<div className="empty-cart"><div className="empty-icon"><ShoppingBag size={24}/></div><h1>Your basket is empty</h1><p>Add products from any shop, then order them all from here.</p><Link className="button-dark" to="/shop">Browse products <ArrowRight size={15}/></Link></div></div>;
+  if (!cart.items.length) return <div className="shell cart-page">{notice}<div className="empty-cart"><div className="empty-icon"><ShoppingBag size={24}/></div><h1>Your basket is empty</h1><p>Add products from any shop, then order them all from here.</p><Link className="button-dark" to="/shop">Browse products <ArrowRight size={15}/></Link></div><AdSlot place="basket" count={2}/></div>;
 
   const shops = [...groupBy(cart.items, shopKey).entries()];
   const canRequest = !user || user.role === 'buyer';
@@ -89,6 +90,7 @@ export function CartPage() {
         {canRequest && <div className="basket-request"><b>Prefer not to use WhatsApp?</b><p>Send the order through your BereProperty account and follow the reply there.</p><Link className="button-outline" to="/checkout">Send order request <ArrowRight size={15}/></Link></div>}
       </aside>
     </div>
+    <AdSlot place="basket" count={2} avoid={cart.items.map(item => item.product)}/>
     <OrderBar items={shops[0][1]}/>
   </div>;
 }
@@ -158,6 +160,7 @@ export function SavedProductsPage() {
     {state === 'failed' ? <LoadFailed onRetry={() => setAttempt(count => count + 1)}/> : state === 'loading' ? <div className="products-grid"><ProductSkeletons count={Math.min(ids.length, 8)}/></div>
       : products.length ? <div className="products-grid">{products.map(product => <ProductCard key={product.id} product={product}/>)}</div>
         : <div className="empty-results"><Heart/><h2>Nothing saved yet</h2><p>Tap the heart on a product to find it here later.</p><Link to="/shop" className="button-dark">Browse products</Link></div>}
+    <AdSlot place="saved" count={2} avoid={products}/>
   </div>;
 }
 
@@ -201,5 +204,6 @@ export function OrdersPage({ seller = false }) {
           </div>
         </article>;
       })}</div>}
+    {!seller && <AdSlot place="account" count={2}/>}
   </div>;
 }

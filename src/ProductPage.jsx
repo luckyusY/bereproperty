@@ -10,6 +10,7 @@ import { noteOrder } from './guide.js';
 import { Cube, ProductLabels } from './ProductBadge.jsx';
 import { cutOf } from './badges.js';
 import { LoadFailed, photoReady, ProductCard, ProductPageSkeleton, seenProducts, showPlaceholder, StageWait, useMarket, usePhotoTrack } from './components.jsx';
+import AdSlot from './ads/AdSlot.jsx';
 import { imageUrl, isLow, money, slugify, supportPhone, telUrl, whatsappUrl } from './data.js';
 import { Verified, VERIFIED_MEANS } from './Verified.jsx';
 import { cm, siblingsOf, sizeOf, view3d } from './shapes.js';
@@ -189,6 +190,7 @@ export default function ProductPage() {
       </div>
       <div className="seller-card"><h3>{store.name || 'Local shop'}</h3><p><MapPin size={13}/>{place(store)}</p><Link to={shopLink} className="text-link">Visit shop <ArrowRight size={14}/></Link>{store.verified && <div className="seller-trust"><Verified/><small>{VERIFIED_MEANS}</small></div>}</div>
     </section>
+    <AdSlot place="product" count={2} avoid={[product, ...related]}/>
     {related.length > 0 && <section className="home-section related-products"><div className="home-heading"><h2>More products</h2><Link to="/shop" className="text-link">See all products <ArrowRight size={15}/></Link></div><div className="products-grid">{related.map(item => <ProductCard key={item.id} product={item}/>)}</div></section>}
   </div>;
 }
