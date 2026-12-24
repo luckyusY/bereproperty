@@ -1404,3 +1404,41 @@ body[data-still] :is(.lights-0,.lights-1,.lights-2,.lights-3,.brand-burst,.scene
 @media(max-width:350px){.label i{display:none}.label{padding-left:9px}.product-card .card-add{justify-content:center;width:44px;padding:0;gap:2px}.card-add:not(.is-added) b{display:none}.product-card.product-list,.product-card.product-list:hover{grid-template-columns:116px minmax(0,1fr)}.product-list .card-gallery-next{left:70px}.product-list .fact-dots i:nth-child(n+4){display:none}}
 
 .listing-form label.tick-row{display:flex;align-items:flex-start;gap:12px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer}.tick-row input{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:var(--green)}.tick-row span{display:grid;gap:3px}.tick-row small{font-weight:400}
+
+/* Pop-ups, made like a pop-up book: the page unfolds first, then the picture stands up from it. */
+.pop{position:relative;width:420px;max-width:100%;border-radius:22px;background:#fff;color:var(--ink);box-shadow:0 24px 70px #0c17114d,0 0 0 1px #14251b14;text-align:left}
+.pop-page{position:relative;height:190px;border-radius:22px 22px 0 0;background:linear-gradient(#1c3627,#2f5a45);transform-origin:50% 100%;animation:pop-unfold .55s cubic-bezier(.25,.9,.3,1) both}
+.pop-amber .pop-page{background:linear-gradient(#efae52,#fbdca6)}.pop-night .pop-page{background:linear-gradient(#14213f,#33557c)}.pop-clay .pop-page{background:linear-gradient(#7c2a19,#b9543a)}.pop-cream .pop-page{background:linear-gradient(#f3e2c1,#fdf6e8)}
+.pop-page:after{content:"";position:absolute;inset:auto 0 0;height:26px;background:linear-gradient(#0000,#0c171126)}
+.pop-sky{position:absolute;inset:0;overflow:hidden;border-radius:inherit}
+.pop-sky i{position:absolute;width:calc(16px*var(--size));height:calc(16px*var(--size));background:#ffe9b8;clip-path:polygon(50% 0,58% 42%,100% 50%,58% 58%,50% 100%,42% 58%,0 50%,42% 42%);animation:pop-star 3.6s var(--late) ease-in-out infinite}
+.pop-amber .pop-sky i,.pop-cream .pop-sky i{background:#fff}
+.pop-art{position:absolute;z-index:1;left:50%;bottom:-20px;width:282px;margin-left:-141px;perspective:900px;perspective-origin:50% 70%}
+.pop-art>*{position:relative;display:block;transform-origin:50% 88%;animation:pop-stand .8s .28s cubic-bezier(.3,1.5,.45,1) both}.pop-art img{display:block;width:100%;height:auto}
+.has-photo .pop-art{bottom:0;left:0;width:100%;height:100%;margin:0}.has-photo .pop-art img{height:100%;border-radius:22px 22px 0 0;object-fit:cover;transform-origin:50% 100%}.has-photo .pop-page:after{z-index:2}
+.pop-words{position:relative;padding:28px 24px 22px}
+.pop h2{margin:0;font:800 26px/1.15 var(--display);letter-spacing:-.025em;text-wrap:balance}.pop h2 em{display:block;margin-top:2px;font:italic 400 26px/1.2 Georgia,serif;letter-spacing:0;color:var(--clay)}
+.pop p{margin:8px 0 0;color:var(--ink-2);font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+.pop .countdown{margin-top:14px}.pop .countdown-label{font-size:15px;font-weight:600}.pop .countdown>[role=timer]>span{background:var(--forest)}
+.pop-actions{display:flex;gap:8px;margin-top:18px}.pop-actions>*{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border:0;border-radius:12px;font:700 15px var(--body);text-decoration:none}
+.pop-actions .button-amber{flex:1}.pop-actions>button:not(.button-amber){background:none;color:var(--ink-2)}.pop-actions>button:only-child{flex:1;background:var(--sage)!important;color:var(--ink)!important}.pop-actions>button:hover:not(.button-amber){background:var(--sage)}
+.pop-close{position:absolute;z-index:3;top:10px;right:10px;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#fff;color:var(--ink);box-shadow:0 2px 8px #0c171133}
+.pop-words>*{animation:pop-rise .45s .42s cubic-bezier(.2,.8,.2,1) both}.pop-words>:nth-child(2){animation-delay:.48s}.pop-words>:nth-child(n+3){animation-delay:.54s}
+.pop-corner{position:fixed;z-index:40;right:22px;bottom:22px;max-width:calc(100vw - 44px)}
+.pop-window{box-sizing:border-box;width:100%;max-width:none;height:100%;max-height:none;margin:0;padding:60px 16px 24px;border:0;background:#0c1711a3;overflow:auto}.pop-window[open]{display:grid;place-items:center}.pop-window::backdrop{background:none}
+.pop-window .pop{width:460px}.pop-window .pop-page{height:230px}.pop-window .pop-art{width:330px;margin-left:-165px}.pop-window .pop-words{padding-top:32px;text-align:center}.pop-window .pop h2,.pop-window .pop h2 em{font-size:32px}.pop-window .countdown{justify-items:center}
+@keyframes pop-unfold{from{transform:perspective(900px) rotateX(-88deg)}}
+@keyframes pop-stand{from{opacity:0;transform:rotateX(84deg)}30%{opacity:1}}
+@keyframes pop-rise{from{opacity:0;transform:translateY(12px)}}
+@keyframes pop-star{0%,100%{opacity:.25;transform:scale(.7)}50%{opacity:1;transform:none}}
+.midnight{position:fixed;z-index:60;inset:0;display:grid;align-content:end;justify-items:center;padding:0 20px 14vh;background:radial-gradient(circle at 50% 30%,#1d3560,#0a1122 78%);color:#fff;text-align:center;cursor:pointer}
+.midnight p{position:relative;margin:0;font:italic 400 32px/1.2 Georgia,serif;color:#ffd48a}.midnight p b{display:block;font:800 clamp(80px,16vw,170px)/1 var(--display);letter-spacing:-.05em;color:#fff}.midnight small{position:relative;margin-top:18px;font-size:15px;opacity:.8}
+@media(max-width:760px){
+  .pop-corner{right:10px;left:10px;bottom:calc(10px + var(--menu,0px));max-width:none}.pop{width:auto}
+  .pop-corner .pop-page{height:140px}.pop-corner .pop-art{width:212px;margin-left:-106px;bottom:-14px}.pop-corner .has-photo .pop-art{width:100%;margin:0;bottom:0}
+  .pop-words{padding:22px 18px 16px}.pop h2,.pop h2 em{font-size:21px}
+  .pop-window[open]{place-items:end center}.pop-window{padding:60px 10px 14px}.pop-window .pop{width:100%;max-width:460px}.pop-window .pop-page{height:200px}.pop-window .pop-art{width:290px;margin-left:-145px}.pop-window .pop h2,.pop-window .pop h2 em{font-size:26px}
+}
+body[data-still] .pop-sky i,.is-still .pop-sky i{animation:none}
+@media(prefers-reduced-motion:reduce){.pop *,.pop{animation:none!important}}
+

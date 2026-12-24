@@ -7,6 +7,7 @@ import {useCart} from './contexts';
 import {flyToBasket,riseIn} from './motion.jsx';
 import {In3D,ProductFact,ProductLabels} from './ProductBadge.jsx';
 import {cutOf} from './badges.js';
+import {noteSaved} from './popups/news.js';
 import {Verified} from './Verified.jsx';
 import { categories,districts,imageUrl,money,PLACEHOLDER,slugify} from './data';
 
@@ -44,7 +45,7 @@ export function ProductCard({product,view='grid',rise}){
   if(!images.length&&product.image)images.push(product.image);
   const inBasket=items.find(item=>String(item.product.id)===String(product.id))?.quantity||0;
   const soldOut=product.stock<=0;
-  function toggleSave(){const set=new Set(readSavedProducts());const id=String(product.id);set.has(id)?set.delete(id):set.add(id);localStorage.setItem(BERE_SAVED_KEY,JSON.stringify([...set]));setSaved(set.has(id))}
+  function toggleSave(){const set=new Set(readSavedProducts());const id=String(product.id);set.has(id)?set.delete(id):(set.add(id),noteSaved([product]));localStorage.setItem(BERE_SAVED_KEY,JSON.stringify([...set]));setSaved(set.has(id))}
   // The other photos load once someone reaches for the card, to save mobile data.
   const reach=images.length>1&&!loadAll?()=>setLoadAll(true):undefined;
   function addOne(event){flyToBasket(event.currentTarget.closest('.product-card').querySelector('.photo-track')?.children[imageIndex]);add(product)}
