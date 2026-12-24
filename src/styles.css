@@ -1293,3 +1293,26 @@ h1 .verified{font-size:15px}.store-verified{display:flex;flex-wrap:wrap;align-it
 .product-list .product-visual{border-radius:0;box-shadow:none}.product-list .product-details{display:flex;flex-direction:column;gap:4px;padding:14px 18px}
 .product-list .card-add span{display:none}.product-card.product-list .card-add{padding:0 15px 0 11px}
 @media(max-width:760px){.product-card.product-list,.product-card.product-list:hover{grid-template-columns:140px minmax(0,1fr)}.product-list .product-details{padding:12px 14px}}
+
+/* An administrator edits a shop */
+.shop-facts{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 28px;margin:14px 0 16px;padding:16px 20px;border:1px solid var(--line);border-radius:10px;background:var(--page)}
+.shop-facts p{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0;font-size:15px}.shop-facts p>span:not(.verified){color:var(--ink-2);overflow-wrap:anywhere}.shop-facts .admin-action{min-height:44px;padding:0 14px;font-size:15px}
+.inline-success a{display:inline-flex;align-items:center;gap:6px;min-height:44px}
+
+/* However many banners there are, their bar stays clear of the prices on the pictures */
+.hero .banner-tabs{max-width:312px}
+
+/* Season greetings: the picture is cropped to fill its box, and the sky follows the same crop so every star stays on its star */
+.scene-christmas,.scene-newyear{color:#fff}.scene-christmas{background:#90342a}.scene-newyear{background:#1f2f3e}
+.scene:is(.scene-christmas,.scene-newyear) h2 em{display:block;color:#ffd48a}
+.scene:is(.scene-christmas,.scene-newyear) .button-dark{border-color:var(--amber);background:var(--amber);color:var(--ink)}
+.scene-art:has(.scene-sky){container-type:size}
+.scene-sky{position:absolute;left:50%;top:72%;width:max(100cqw,250cqh);aspect-ratio:2.5;translate:-50% -72%;pointer-events:none}
+.scene-sky i{position:absolute;left:var(--x);top:var(--y);width:30px;height:30px;translate:-50% -50%;background:#fff0c2;clip-path:polygon(50% 0,54% 46%,100% 50%,54% 54%,50% 100%,46% 54%,0 50%,46% 46%);opacity:.75}
+.scene-sky svg{position:absolute;left:var(--x);top:var(--y);height:var(--size);aspect-ratio:1;translate:-50% -50%;overflow:visible}
+.scene-sky line{stroke:#ffcf6b;stroke-width:1.7;stroke-linecap:round;stroke-dasharray:.3 3;stroke-dashoffset:-.6}.scene-sky svg:nth-of-type(2) line{stroke:#ff9b6b}.scene-sky svg:nth-of-type(3) line{stroke:#8fdbe4}
+.scene-sky[data-moving] i{animation:twinkle 2.9s var(--wait) ease-in-out infinite backwards}.scene-sky[data-moving] line{animation:firework 3.9s var(--wait) cubic-bezier(.15,.65,.4,1) infinite backwards}
+@keyframes twinkle{0%,100%{opacity:0;scale:.3}50%{opacity:1;scale:1.1}}
+@keyframes firework{0%{stroke-dashoffset:.3;opacity:0}5%{opacity:1}38%{opacity:1}52%,100%{stroke-dashoffset:-.95;opacity:0}}
+@media(max-width:760px){.scene-sky{width:max(100cqw,160cqh);aspect-ratio:1.6}.scene-sky :is(i,svg){left:var(--px)}.scene-sky i{width:22px;height:22px}}
+@media(prefers-reduced-motion:reduce){.scene-sky :is(i,line){animation:none!important}}

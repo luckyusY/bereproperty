@@ -15,8 +15,13 @@ const inTurn = { hidden: {}, show: { transition: { staggerChildren: 0.08, delayC
 const isPhoto = (product, name) => Boolean(photoOf(product)?.includes(name));
 
 // Each picture shows a real product cut from the shop's own photo, so it is only used while that product can be bought. Prices are always the live ones.
-// "tags" says where the price sits on the picture: shares of its width and height.
+// "tags" says where the price sits on the picture: shares of its width and height. "plain" words need no product, so they are always true.
+// Greetings show from the first date until the second, in Kigali time, and then leave by themselves.
 const scenes = [
+  { key: 'christmas', dates: ['2026-12-01', '2026-12-27'], title: 'Merry Christmas', accent: 'Noheli nziza', tags: [['sofa-blue', 0.6, 0.9]], button: 'Choose a gift', to: () => '/shop',
+    text: ({ from }) => `A gift for your home? Sofas from ${from}. Order on WhatsApp, no account needed.`, sky: { stars: [[0.497, 0.256], [0.88, 0.18], [0.944, 0.243], [0.564, 0.317], [0.413, 0.035], [0.552, 0.035], [0.692, 0.059], [0.832, 0.067], [0.971, 0.059]] } },
+  { key: 'newyear', dates: ['2026-12-20', '2027-01-08'], title: 'Happy New Year', accent: 'Umwaka mushya muhire', tags: [['h2d6c8agjtrdzlhufsoj', 0.66, 0.87, '5/8 inch copper roll']], plain: true, button: 'See all products', to: () => '/shop',
+    text: () => 'Start 2027 with something new for your home or your work. Order from shops in Kigali on WhatsApp.', sky: { stars: [[0.5, 0.12], [0.56, 0.36], [0.68, 0.08], [0.72, 0.3], [0.88, 0.1], [0.93, 0.5], [0.46, 0.3], [0.985, 0.16]], bursts: [[0.6, 0.2, 0.3], [0.79, 0.15, 0.36], [0.94, 0.27, 0.26]] } },
   { key: 'living', title: 'Furnish your home.', accent: 'Message the shop.', tags: [['sofa-blue', 0.6, 0.9]], button: 'See the sofas', to: () => '/shop?q=sofa',
     text: ({ count, from }) => count > 1 ? `Sofas in ${count} colours, from ${from}. Order on WhatsApp, no account needed.` : `Sofas from ${from}. Order on WhatsApp, no account needed.` },
   { key: 'bedroom', title: 'A new bed', accent: 'for your room.', tags: [['bed-upholstered', 0.86, 0.88]], button: 'See this bed', to: product => `/products/${product.id}`,
@@ -25,18 +30,20 @@ const scenes = [
     text: ({ count, from }) => `For air conditioning and fridges. ${count > 1 ? `${count} sizes in stock, from` : 'From'} ${from}.` },
   { key: 'office', title: 'Your next desk,', accent: 'seen from every side.', tags: [['office-table', 0.84, 0.88]], button: 'Turn it in 3D', to: product => `/products/${product.id}?view=3d`,
     text: ({ product }) => `${product.name} with three drawers. Turn it and check it fits.` },
-  { key: 'shop', title: 'Open your shop', accent: 'on your phone.', tags: [], button: 'Start selling', to: () => '/sign-up?role=seller',
+  { key: 'shop', title: 'Open your shop', accent: 'on your phone.', tags: [], plain: true, button: 'Start selling', to: () => '/sign-up?role=seller',
     text: () => 'Add photos and prices. Buyers order from you on WhatsApp.' },
 ];
 const onPhone = x => (x * 1800 - 648) / 1152;
+const place = (x, y) => ({ '--x': `${x * 100}%`, '--px': `${onPhone(x) * 100}%`, '--y': `${y * 100}%` });
+const inSeason = ({ dates }) => { const now = Date.now(); return !dates || (now >= Date.parse(`${dates[0]}T00:00+02:00`) && now < Date.parse(`${dates[1]}T00:00+02:00`)); };
 
 function useScenes(items, loading) {
-  if (loading) return scenes.slice(0, 1).map(scene => ({ scene, tags: [] }));
+  const [season] = useState(() => scenes.filter(inSeason));
+  if (loading) return season.slice(0, 1).map(scene => ({ scene, tags: [] }));
   const ready = items.filter(item => item.stock > 0);
-  return scenes.map(scene => {
-    if (!scene.tags.length) return { scene, tags: [] };
+  return season.map(scene => {
     const tags = scene.tags.map(([name, x, y, label]) => ({ product: ready.find(item => isPhoto(item, name)), x, y, label })).filter(tag => tag.product);
-    if (tags.length < scene.tags.length) return null;
+    if (tags.length < scene.tags.length || !tags.length) return scene.plain ? { scene, tags: [] } : null;
     const { product } = tags[0];
     const range = (siblingsOf(product, items)?.items || [{ item: product }]).map(({ item }) => item).filter(item => item.stock > 0);
     return { scene, tags, facts: { product, count: range.length, from: money(Math.min(...range.map(item => item.price))) } };
@@ -45,17 +52,26 @@ function useScenes(items, loading) {
 
 const Rise = ({ as: Tag = m.div, ...props }) => <Tag variants={enter} {...props}/>;
 
-function SceneBanner({ scene, tags, facts, active, first }) {
-  const { key, title, accent, text, button, to } = scene;
+// Twinkling stars and fireworks over a greeting. They rest when the banners are stopped, or when someone asks for less movement.
+function Sky({ stars, bursts = [], moving }) {
+  return <div className="scene-sky" data-moving={moving || undefined} aria-hidden="true">
+    {stars.map(([x, y], index) => <i key={`${x}-${y}`} style={{ ...place(x, y), '--wait': `${(index * 0.73) % 2.9}s` }}/>)}
+    {bursts.map(([x, y, size], index) => <svg key={x} viewBox="-50 -50 100 100" style={{ ...place(x, y), '--size': `${size * 100}%`, '--wait': `${index * 1.3}s` }}>{Array.from({ length: 18 }, (_, ray) => <line key={ray} y2={ray % 2 ? -30 : -47} pathLength="1" transform={`rotate(${ray * 20})`}/>)}</svg>)}
+  </div>;
+}
+
+function SceneBanner({ scene, tags, facts, active, first, moving }) {
+  const { key, title, accent, text, button, to, plain, sky } = scene;
   return <div className={`scene scene-${key}`}>
     <div className="scene-art"><m.picture className="scene-picture" initial={false} animate={{ scale: active ? 1 : 1.06 }} transition={{ duration: 1.4, ease: [0.2, 0.7, 0.2, 1] }}>
       <source media="(max-width: 760px)" srcSet={`/banners/${key}-phone.webp`}/>
       <img src={`/banners/${key}.webp`} alt="" width="1800" height="720" loading={first ? undefined : 'lazy'} fetchPriority={first ? 'high' : undefined}/>
     </m.picture>
-    {tags.map(({ product, x, y, label }, index) => <Link key={product.id} className="scene-price" to={`/products/${product.id}`} style={{ '--x': `${x * 100}%`, '--px': `${onPhone(x) * 100}%`, '--y': `${y * 100}%`, '--wait': `${0.35 + index * 0.14}s` }} data-shown={active || undefined}><b>{money(product.price)}</b>{label && <small>{label}</small>}<span className="visually-hidden">{product.name}</span></Link>)}</div>
+    {sky && <Sky {...sky} moving={active && moving}/>}
+    {tags.map(({ product, x, y, label }, index) => <Link key={product.id} className="scene-price" to={`/products/${product.id}`} style={{ ...place(x, y), '--wait': `${0.35 + index * 0.14}s` }} data-shown={active || undefined}><b>{money(product.price)}</b>{label && <small>{label}</small>}<span className="visually-hidden">{product.name}</span></Link>)}</div>
     <m.div className="scene-copy" variants={inTurn} initial={first ? false : 'hidden'} animate={active ? 'show' : 'hidden'}>
       <Rise as={m.h2}>{title} <em>{accent}</em></Rise>
-      {facts || !tags.length ? <Rise as={m.p}>{facts || key === 'shop' ? text(facts || {}) : 'Order from shops in Kigali on WhatsApp, no account needed.'}</Rise> : null}
+      <Rise as={m.p}>{facts || plain ? text(facts || {}) : 'Order from shops in Kigali on WhatsApp, no account needed.'}</Rise>
       <Rise><Link className="button-dark" to={to(facts?.product)}>{button} <ArrowRight size={17}/></Link></Rise>
     </m.div>
   </div>;
@@ -92,7 +108,7 @@ export default function BannerStage({ items, loading }) {
   const still = useReducedMotion();
   const [playing, setPlaying] = useState(true);
   const [held, setHeld] = useState(false);
-  const pictures = useScenes(items, loading).map(({ scene, ...rest }, position) => ({ key: scene.key, label: scene.title, content: active => <SceneBanner scene={scene} {...rest} active={active} first={!position}/> }));
+  const pictures = useScenes(items, loading).map(({ scene, ...rest }, position) => ({ key: scene.key, label: scene.title, content: active => <SceneBanner scene={scene} {...rest} active={active} first={!position} moving={playing && !still && visible}/> }));
   // All banners arrive together, so none slides in front of one already being read.
   const slides = [
     pictures[0],

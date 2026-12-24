@@ -260,7 +260,7 @@ app.get('/api/admin/stores', ...adminOnly, async (req, res) => {
     if (req.query.status === 'unverified') filter.verified = false;
     const waiting = req.query.status === 'requested';
     if (waiting) filter['verification.status'] = 'requested';
-    if (req.query.q) filter.$or = [{ name: safeRegex(req.query.q) }, { province: safeRegex(req.query.q) }, { district: safeRegex(req.query.q) }];
+    if (req.query.q) filter.$or = [{ name: safeRegex(req.query.q) }, { province: safeRegex(req.query.q) }, { district: safeRegex(req.query.q) }, { phone: safeRegex(req.query.q) }];
     const [items, total] = await Promise.all([Store.find(filter).select('+verification').populate('owner', 'name email phone isActive role').sort(waiting ? { 'verification.requestedAt': 1 } : { createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(), Store.countDocuments(filter)]);
     res.json({ items, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
   } catch (error) { adminError(res, error, 'Could not load stores'); }
@@ -277,6 +277,27 @@ app.patch('/api/admin/stores/:id/moderation', adminOriginCheck, ...adminOnly, ad
     const store = await auditedChange({ actor: req.user, action: 'store.moderation', targetType: 'store', targetId: req.params.id, summary, changes: logged, mutate: session => Store.findByIdAndUpdate(req.params.id, { $set: changes }, { new: true, runValidators: true, session }).lean().then(value => value || Promise.reject(notFound('Store not found'))) });
     res.json({ store });
   } catch (error) { adminError(res, error, 'Could not update store'); }
+});
+app.get('/api/admin/stores/:id', ...adminOnly, async (req, res) => {
+  try {
+    const store = mongoose.isValidObjectId(req.params.id) && await Store.findById(req.params.id).populate('owner', 'name email phone role').lean();
+    if (!store) throw notFound('Shop not found');
+    res.json({ store });
+  } catch (error) { adminError(res, error, 'Could not open the shop'); }
+});
+// The web address of the shop stays the same when its name changes, so links people already shared keep working.
+app.patch('/api/admin/stores/:id', adminOriginCheck, ...adminOnly, adminMutationRateLimit, async (req, res) => {
+  try {
+    const current = mongoose.isValidObjectId(req.params.id) && await Store.findById(req.params.id).lean();
+    if (!current) throw notFound('Shop not found');
+    const changed = () => Object.assign(new Error('This shop was changed while you were editing. Load the latest details, then make your change again.'), { status: 409 });
+    if (req.body.updatedAt !== current.updatedAt?.toISOString()) throw changed();
+    const changes = Object.fromEntries(Object.entries(shopFields(req.body)).filter(([key, value]) => value !== String(current[key] ?? '')));
+    if (!Object.keys(changes).length) return res.json({ store: current, changed: [] });
+    const words = { name: 'name', phone: 'phone', province: 'province', district: 'district', description: 'introduction' };
+    const store = await auditedChange({ actor: req.user, action: 'store.edit', targetType: 'store', targetId: req.params.id, summary: `Edited ${current.name}: ${Object.keys(changes).map(key => words[key]).join(', ')}`, changes, mutate: session => Store.findOneAndUpdate({ _id: current._id, updatedAt: current.updatedAt }, { $set: changes }, { new: true, runValidators: true, session }).lean().then(value => value || Promise.reject(changed())) });
+    res.json({ store, changed: Object.keys(changes).map(key => words[key]) });
+  } catch (error) { adminError(res, error, 'Could not save the shop'); }
 });
 app.get('/api/admin/products', ...adminOnly, async (req, res) => {
   try {
@@ -477,12 +498,18 @@ app.post('/api/seller/verification', auth, role('seller'), sellerStore, upload.s
     res.status(error.status || 500).json({ error: error.status ? error.message : 'Could not send your request' });
   }
 });
-app.patch('/api/seller/store', auth, role('seller'), sellerStore, async (req, res) => {
-  const text = key => String(req.body[key] ?? '').trim();
+// The same rules whether the seller or an administrator fills in the shop's details.
+const shopFields = body => {
+  const text = key => String(body[key] ?? '').trim();
   const fields = { name: text('name'), phone: text('phone'), province: text('province'), district: text('district'), description: text('description') };
-  if (!fields.name || !fields.province || !fields.district) return res.status(400).json({ error: 'Store name, province and district are required' });
-  if (!isPhone(fields.phone)) return res.status(400).json({ error: 'Enter a phone number so buyers can reach your store' });
-  if (fields.name.length > 120 || fields.description.length > 2000) return res.status(400).json({ error: 'The store name or introduction is too long' });
+  if (!fields.name || !fields.province || !fields.district) throw badRequest('Store name, province and district are required');
+  if (!isPhone(fields.phone)) throw badRequest('Enter a phone number so buyers can reach the shop');
+  if (fields.name.length > 120 || fields.description.length > 2000 || fields.province.length > 60 || fields.district.length > 60) throw badRequest('The store name or introduction is too long');
+  return fields;
+};
+app.patch('/api/seller/store', auth, role('seller'), sellerStore, async (req, res) => {
+  let fields;
+  try { fields = shopFields(req.body); } catch (error) { return res.status(400).json({ error: error.message }); }
   // The badge says this name and number were checked, so changing either sends the shop back to be checked again.
   const digits = value => String(value ?? '').replace(/\D/g, '');
   if (req.store.verified && (fields.name !== req.store.name || digits(fields.phone) !== digits(req.store.phone))) Object.assign(fields, { verified: false, 'verification.status': 'requested', 'verification.requestedAt': new Date() });

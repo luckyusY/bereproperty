@@ -197,30 +197,39 @@ export function ProductForm({ admin = false }) {
   </div>;
 }
 
-export function StoreDetails() {
-  const { store, setStore } = useAuth();
+// The same form for a seller and for an administrator who corrects a shop. "save" sends it, and "saved" is what to say afterwards.
+export function ShopForm({ store, save, saved, phoneNote = '', nameNote = '', about = 'About your shop', button = 'Save shop details' }) {
   const [form, setForm] = useState({ name: store?.name || '', phone: store?.phone || '', province: store?.province || 'Kigali City', district: store?.district || '', description: store?.description || '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [saved, setSaved] = useState(false);
-  const change = values => { setForm(current => ({ ...current, ...values })); setSaved(false); };
+  const change = values => { setForm(current => ({ ...current, ...values })); save.reset(); };
   async function submit(event) {
     event.preventDefault();
     if (!isPhone(form.phone)) return setError('Enter a full phone number, for example 078X XXX XXX.');
     setBusy(true); setError('');
-    try { const result = await api('/seller/store', { method: 'PATCH', body: JSON.stringify(form) }); setStore(result.store); setSaved(true); } catch (failure) { setError(failure.message); } finally { setBusy(false); }
+    try { await save.send(form); } catch (failure) { setError(failure.message); } finally { setBusy(false); }
   }
+  return <form className="listing-form" onSubmit={submit}>
+    <label>Shop name<input required maxLength="120" value={form.name} onChange={event => change({ name: event.target.value })}/>{nameNote && <small>{nameNote}</small>}</label>
+    <label>Phone and WhatsApp number<input required type="tel" inputMode="tel" value={form.phone} onChange={event => change({ phone: event.target.value })} placeholder="078X XXX XXX"/><small>{phoneNote}</small></label>
+    <PlaceFields value={form} onChange={change}/>
+    <label>{about}<textarea maxLength="2000" rows="4" value={form.description} onChange={event => change({ description: event.target.value })} placeholder="What you sell, opening hours, delivery"/></label>
+    {error && <div role="alert" className="form-error">{error}</div>}
+    {saved && <div className="inline-success" role="status"><Check size={16}/> {saved}</div>}
+    <button disabled={busy} className="button-amber">{busy ? 'Saving…' : button}</button>
+  </form>;
+}
+
+export function StoreDetails() {
+  const { store, setStore } = useAuth();
+  const [saved, setSaved] = useState(false);
+  const save = {
+    reset: () => setSaved(false),
+    send: async form => { const result = await api('/seller/store', { method: 'PATCH', body: JSON.stringify(form) }); setStore(result.store); setSaved(true); },
+  };
   return <div className="shell account-page product-form-page">
     <Link to="/seller" className="back-link"><ArrowLeft size={14}/> Your shop</Link>
     <h1>Shop details</h1>
-    <form className="listing-form" onSubmit={submit}>
-      <label>Shop name<input required maxLength="120" value={form.name} onChange={event => change({ name: event.target.value })}/></label>
-      <label>Phone and WhatsApp number<input required type="tel" inputMode="tel" value={form.phone} onChange={event => change({ phone: event.target.value })} placeholder="078X XXX XXX"/><small>Buyers use this number to order from you.{store?.verified ? ' If you change it or your shop name, we check your shop again before the badge comes back.' : ''}</small></label>
-      <PlaceFields value={form} onChange={change}/>
-      <label>About your shop<textarea maxLength="2000" rows="4" value={form.description} onChange={event => change({ description: event.target.value })} placeholder="What you sell, opening hours, delivery"/></label>
-      {error && <div role="alert" className="form-error">{error}</div>}
-      {saved && <div className="inline-success" role="status"><Check size={16}/> Saved. <Link to={`/stores/${store.slug}`}>See your shop</Link></div>}
-      <button disabled={busy} className="button-amber">{busy ? 'Saving…' : 'Save shop details'}</button>
-    </form>
+    <ShopForm store={store} save={save} saved={saved && <>Saved. <Link to={`/stores/${store.slug}`}>See your shop</Link></>} phoneNote={`Buyers use this number to order from you.${store?.verified ? ' If you change it or your shop name, we check your shop again before the badge comes back.' : ''}`}/>
   </div>;
 }
