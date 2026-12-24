@@ -5,7 +5,8 @@ import * as m from 'motion/react-m';
 import {api} from './api';
 import {useCart} from './contexts';
 import {flyToBasket,riseIn} from './motion.jsx';
-import {ProductBadge} from './ProductBadge.jsx';
+import {In3D,ProductFact,ProductLabels} from './ProductBadge.jsx';
+import {cutOf} from './badges.js';
 import {Verified} from './Verified.jsx';
 import { categories,districts,imageUrl,money,PLACEHOLDER,slugify} from './data';
 
@@ -50,14 +51,16 @@ export function ProductCard({product,view='grid',rise}){
   return <m.article className={`product-card product-${view} ${soldOut?'is-sold-out':''}`} {...(rise===undefined?{}:riseIn(rise))}>
     <div className="product-visual" onTouchStart={reach} onPointerEnter={reach} onFocus={reach}>
       <Link to={`/products/${product.id}`} aria-label={`View ${product.name}`}><div {...trackProps}>{(images.length?images:['']).map((image,i)=>i===0||loadAll?<img key={i} src={imageUrl(image,560)} alt={i===0?product.name:''} draggable={false} loading="lazy" style={{objectPosition:product.imageFocus||undefined}} onLoad={photoReady} onError={showPlaceholder}/>:<span key={i}/>)}</div></Link>
-      {images.length>1&&<><button className="card-gallery-arrow card-gallery-prev" disabled={imageIndex===0} onClick={()=>go(imageIndex-1)} aria-label="Previous product photo"><ArrowLeft size={15}/></button><button className="card-gallery-arrow card-gallery-next" disabled={imageIndex===images.length-1} onClick={()=>go(imageIndex+1)} aria-label="Next product photo"><ArrowRight size={15}/></button><span className="card-photo-count" aria-hidden="true">{imageIndex+1}/{images.length}</span></>}
-      <ProductBadge product={product}/>
-      {!soldOut&&<button className={`card-add ${inBasket?'is-added':''}`} disabled={inBasket>=product.stock} aria-label={inBasket?`${inBasket} ${product.name} in basket. Add one more`:`Add ${product.name} to basket`} onClick={addOne}>{inBasket?<><Check size={17}/>{inBasket}<span> in basket</span></>:<><Plus size={17}/>Add<span> to basket</span></>}</button>}
+      {images.length>1&&<><button className="card-gallery-arrow card-gallery-prev" disabled={imageIndex===0} onClick={()=>go(imageIndex-1)} aria-label="Previous product photo"><ArrowLeft size={15}/></button><button className="card-gallery-arrow card-gallery-next" disabled={imageIndex===images.length-1} onClick={()=>go(imageIndex+1)} aria-label="Next product photo"><ArrowRight size={15}/></button></>}
+      <span className="card-corner"><In3D product={product}/>{images.length>1&&<span className="card-photo-count" aria-hidden="true">{imageIndex+1}/{images.length}</span>}</span>
+      <ProductLabels product={product}/>
+      {!soldOut&&<button className={`card-add ${inBasket?'is-added':''}`} disabled={inBasket>=product.stock} aria-label={inBasket?`${inBasket} ${product.name} in basket. Add one more`:`Add ${product.name} to basket`} onClick={addOne}>{inBasket?<><Check size={17}/>{inBasket}<span> in basket</span></>:<><Plus size={17}/><b>Add</b><span> to basket</span></>}</button>}
       <m.button whileTap={{scale:.8}} transition={{type:'spring',stiffness:500,damping:14}} className={`save-button ${saved?'is-saved':''}`} aria-pressed={saved} aria-label={`Save ${product.name}`} onClick={toggleSave}><Heart size={17} fill={saved?'currentColor':'none'}/></m.button>
     </div>
     <div className="product-details">
-      <div className="product-price">{money(product.price)}{product.unit&&product.unit!=='piece'&&<> <span>/ {product.unit}</span></>}</div>
+      <div className="product-price">{money(product.price)}{product.unit&&product.unit!=='piece'&&<> <span>/ {product.unit}</span></>}{cutOf(product)>0&&<s><span className="visually-hidden">Before: RWF </span>{product.wasPrice.toLocaleString('en-US')}</s>}</div>
       <Link className="product-title" to={`/products/${product.id}`}>{product.name}</Link>
+      <ProductFact product={product}/>
       <Link className="card-seller" to={`/stores/${seller.slug||slugify(seller.name||'supplier')}`}><b>{seller.name||'Local shop'}</b>{seller.verified&&<Verified short/>}<span>{seller.district||seller.province||'Rwanda'}</span></Link>
     </div>
   </m.article>;

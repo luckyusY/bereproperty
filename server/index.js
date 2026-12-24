@@ -12,11 +12,13 @@ import dotenv from 'dotenv';
 import rateLimit from 'express-rate-limit';
 import Banner, { bannerColours } from './models/Banner.js';
 import AdminAudit from './models/AdminAudit.js';
+import Ask from './models/Ask.js';
 import Product from './models/Product.js';
 import User from './models/User.js';
 import Store from './models/Store.js';
 import Order from './models/Order.js';
 import Cart from './models/Cart.js';
+import { buyerFacts, priceChange } from './facts.js';
 import { productPreview } from './linkPreview.js';
 
 dotenv.config();
@@ -88,6 +90,7 @@ const auth = async (req, res, next) => {
 const role = expected => (req, res, next) => req.user?.role === expected ? next() : res.status(403).json({ error: `${expected} account required` });
 const authRateLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 40, skipSuccessfulRequests: true, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many sign-in attempts. Please try again later.' } });
 const adminMutationRateLimit = rateLimit({ windowMs: 60 * 1000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many administrative changes. Please slow down.' } });
+const askRateLimit = rateLimit({ windowMs: 60 * 60 * 1000, limit: 40, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many requests. Please try again later.' } });
 const adminOnly = [auth, role('admin')];
 // A browser sets Origin itself, so one that matches the host serving this request is the website, on any domain.
 const isSameSite = req => [`https://${req.get('host')}`, ...(isVercel ? [] : [`http://${req.get('host')}`])].includes(req.get('origin'));
@@ -98,7 +101,8 @@ const sellerStore = async (req, res, next) => {
   req.store = store;
   next();
 };
-const productCard = p => ({ ...p, id: p._id, store: p.store, seller: p.store && typeof p.store === 'object' ? { name: p.store.name, slug: p.store.slug, province: p.store.province, district: p.store.district, phone: p.store.phone, verified: p.store.verified } : undefined, image: p.images?.[0]?.url || '' });
+// How many visitors asked, and when prices changed, stay on the server. Buyers get the facts worked out from them.
+const productCard = ({ asked, askedAt, wasPrice, cutAt, priceSince, ...p }) => ({ ...p, ...buyerFacts({ price: p.price, wasPrice, cutAt, asked, askedAt }), id: p._id, store: p.store, seller: p.store && typeof p.store === 'object' ? { name: p.store.name, slug: p.store.slug, province: p.store.province, district: p.store.district, phone: p.store.phone, verified: p.store.verified } : undefined, image: p.images?.[0]?.url || '' });
 const isPhone = value => /^\d{9,15}$/.test(String(value ?? '').replace(/[\s()+.-]/g, ''));
 const slugify = value => value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -109,6 +113,20 @@ const findPublicProduct = async id => {
   const doc = await Product.findOne({ _id: id, isActive: true }).populate({ path: 'store', select: 'name slug province district phone verified', match: { isActive: true } }).lean();
   return doc?.store ? doc : null;
 };
+// Sent when a buyer opens WhatsApp to ask about these products. Each visitor counts once for each product.
+app.post('/api/products/asked', askRateLimit, async (req, res) => {
+  const ids = [...new Set((Array.isArray(req.body.ids) ? req.body.ids : []).map(String).filter(id => mongoose.isValidObjectId(id)))].slice(0, 20);
+  const visitor = `${req.ip}|${req.get('user-agent') || ''}`;
+  try {
+    const products = ids.length ? await Product.find({ _id: { $in: ids }, isActive: true }).distinct('_id') : [];
+    await Promise.all(products.map(async product => {
+      const _id = crypto.createHmac('sha256', process.env.JWT_SECRET).update(`${product}|${visitor}`).digest('base64url');
+      try { await Ask.create({ _id, product }); } catch (error) { if (error.code === 11000) return; throw error; }
+      await Product.updateOne({ _id: product }, { asked: await Ask.countDocuments({ product }), askedAt: new Date() }, { timestamps: false });
+    }));
+    res.status(204).end();
+  } catch { res.status(500).json({ error: 'Could not count this' }); }
+});
 app.get('/api/products/:id', async (req, res) => {
   const doc = await findPublicProduct(req.params.id);
   if (!doc) return res.status(404).json({ error: 'Product not found' });
@@ -425,6 +443,12 @@ app.patch('/api/seller/products/:id', auth, role('seller'), sellerStore, async (
   const update = Object.fromEntries(Object.entries(req.body).filter(([key]) => allowed.includes(key)));
   if (update.category && !categories.includes(update.category)) return res.status(400).json({ error: 'Invalid product category' });
   if (req.body.size !== undefined) update.size = sizeFrom(req.body.size);
+  if (update.price !== undefined) {
+    update.price = Number(update.price);
+    if (!(update.price >= 0)) return res.status(400).json({ error: 'Enter a price of 0 or more' });
+    const current = await Product.findOne({ _id: req.params.id, store: req.store._id }).select('price wasPrice cutAt priceSince createdAt').lean();
+    if (current) Object.assign(update, priceChange(current, update.price));
+  }
   const product = await Product.findOneAndUpdate({ _id: req.params.id, store: req.store._id }, update, { new: true, runValidators: true });
   if (!product) return res.status(404).json({ error: 'Product not found in your store' });
   res.json(product);
@@ -527,6 +551,7 @@ const listingFields = body => {
   const fields = { name: text('name'), description: text('description'), category: text('category'), price: Number(text('price') || NaN), unit: text('unit') || 'piece', stock: Number(text('stock') || 0) };
   if (!fields.name || !categories.includes(fields.category) || !Number.isFinite(fields.price) || fields.price < 0) throw Object.assign(new Error('Name, valid category, and non-negative price are required'), { status: 400 });
   if (body.size !== undefined) fields.size = sizeFrom(body.size);
+  if (body.picked !== undefined) fields.picked = String(body.picked) === 'true';
   if (!Number.isInteger(fields.stock) || fields.stock < 0) throw Object.assign(new Error('Stock must be a whole number of 0 or more'), { status: 400 });
   if (fields.name.length > 140 || fields.unit.length > 24 || fields.description.length > 5000) throw Object.assign(new Error('The name, unit or description is too long'), { status: 400 });
   return fields;
@@ -580,7 +605,11 @@ app.patch('/api/admin/products/:id', adminOriginCheck, ...adminOnly, adminMutati
   try {
     if (!mongoose.isValidObjectId(req.params.id)) throw notFound('Listing not found');
     const fields = listingFields(req.body);
-    const product = await auditedChange({ actor: req.user, action: 'product.edit', targetType: 'product', targetId: req.params.id, summary: `Edited ${fields.name}`, changes: fields, mutate: session => Product.findByIdAndUpdate(req.params.id, fields, { new: true, runValidators: true, session }).lean().then(value => value || Promise.reject(notFound('Listing not found'))) });
+    const product = await auditedChange({ actor: req.user, action: 'product.edit', targetType: 'product', targetId: req.params.id, summary: `Edited ${fields.name}`, changes: fields, mutate: async session => {
+      const current = await Product.findById(req.params.id).session(session).lean();
+      if (!current) throw notFound('Listing not found');
+      return Product.findByIdAndUpdate(req.params.id, { ...fields, ...priceChange(current, fields.price) }, { new: true, runValidators: true, session }).lean();
+    } });
     res.json({ product });
   } catch (error) { adminError(res, error, 'Could not update listing'); }
 });

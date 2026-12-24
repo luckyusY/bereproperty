@@ -25,6 +25,15 @@ const productSchema = new mongoose.Schema({
   refundPolicy: { type: String, default: 'Contact seller for return terms' },
   rating: { type: Number, default: 0, min: 0, max: 5 },
   reviewCount: { type: Number, default: 0 },
+  // The price before the last cut, and when each began. See facts.js.
+  wasPrice: { type: Number, min: 0 },
+  cutAt: Date,
+  priceSince: Date,
+  // Visitors who asked a shop about it on WhatsApp in the last two weeks, counted when somebody asks.
+  asked: { type: Number, default: 0 },
+  askedAt: Date,
+  // Recommended by BereProperty. Only administrators can set it.
+  picked: { type: Boolean, default: false },
   isActive: { type: Boolean, default: true, index: true },
 }, { timestamps: true });
 

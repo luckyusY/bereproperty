@@ -8,7 +8,7 @@ import { CountBadge } from './motion.jsx';
 import { showPlaceholder } from './components.jsx';
 import { imageUrl, isLow, money } from './data.js';
 import { BuyingSteps } from './Guide.jsx';
-import { popup } from './guide.js';
+import { drop, popup, take } from './popups/rules.js';
 
 const LAST_USED = 'bereproperty-basket-at';
 const LAST_REMINDED = 'bereproperty-basket-reminded';
@@ -95,7 +95,7 @@ export function BasketLink() {
   }, [count, quiet, calling]);
 
   useEffect(() => { document.body.dataset.calling = calling; }, [calling]);
-  useEffect(() => { document.body.classList.toggle('has-basket-peek', Boolean(panel)); if (panel) popup.open = 'basket'; else if (popup.open === 'basket') popup.open = ''; }, [panel]);
+  useEffect(() => { document.body.classList.toggle('has-basket-peek', Boolean(panel)); if (panel) take('basket'); else drop('basket'); }, [panel]);
   useEffect(() => {
     if (!panel) return;
     const onKey = event => { if (event.key === 'Escape') close(); };

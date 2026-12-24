@@ -1,31 +1,26 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Check } from 'lucide-react';
+import { ArrowDown, Boxes, CircleSlash2, Flame, Hourglass, Ruler, Sparkles, Star, Tag } from 'lucide-react';
 import { useMarket } from './components.jsx';
-import { colours, isLow, isNew } from './data.js';
-import { siblingsOf, view3d } from './shapes.js';
+import { factOf, labelsOf } from './badges.js';
+import { view3d } from './shapes.js';
 
 // A small turning cube, the sign for "this one opens in 3D".
 export const Cube = () => <span className="cube" aria-hidden="true"><i/><i/><i/><i/></span>;
 
-// Every product carries one shop tag with the fact that helps most: running out first, then new, then choices, then 3D.
-function tagFor(product, market) {
-  if (product.stock <= 0) return { kind: 'out', body: <span className="tag-wrap">Sold out</span>, words: 'Sold out' };
-  if (isLow(product)) return { kind: 'low', body: <><b>{product.stock}</b><span>left</span></>, words: `Only ${product.stock} left` };
-  if (isNew(product)) return { kind: 'new', body: <><b>New</b><span className="tag-long">this week</span></>, words: 'New this week' };
-  const range = siblingsOf(product, market);
-  const choices = range?.items.filter(({ item }) => item.stock > 0) || [];
-  const in3d = view3d(product);
-  if (choices.length > 1 && (range.by === 'size' || !in3d)) return range.by === 'size'
-    ? { kind: 'range', body: <><b>{choices.length}</b><span>sizes</span></>, words: `Comes in ${choices.length} sizes` }
-    : { kind: 'range', body: <><b>{choices.length}</b><span>colours</span><span className="tag-dots">{choices.slice(0, 5).map(({ item, option }) => <i key={item.id} style={{ background: colours[option.toLowerCase()][0] }}/>)}</span></>, words: `Comes in ${choices.length} colours` };
-  if (in3d) return { kind: '3d', body: <><Cube/><span><span className="tag-long">See in </span>3D</span></>, words: `See ${product.name} in 3D`, to: `/products/${product.id}?view=3d` };
-  return { kind: 'stock', body: <><Check size={20} strokeWidth={3}/><span>In stock</span></>, words: 'In stock' };
+const icons = { out: CircleSlash2, low: Hourglass, cut: ArrowDown, pick: Star, hot: Flame, new: Sparkles, best: Tag };
+// Labels at the corner of the photo. Their end is cut like the roof of the logo.
+export function ProductLabels({ product, className = '' }) {
+  const labels = labelsOf(product, useMarket());
+  return labels.length > 0 && <span className={`labels ${className}`}>{labels.map(({ kind, text, words }, index) => { const Icon = icons[kind]; return <span key={kind} className={`label label-${kind}`} style={{ '--turn': index }}><span className="visually-hidden">{words}. </span><i aria-hidden="true"><Icon size={14} strokeWidth={2.6} fill={kind === 'pick' ? 'currentColor' : 'none'}/></i><b aria-hidden="true">{text}</b></span>; })}</span>;
 }
 
-export function ProductBadge({ product }) {
-  const { items } = useMarket();
-  const { kind, body, words, to } = tagFor(product, items);
-  const inside = <><span className="visually-hidden">{words}</span><span className="tag-card" aria-hidden="true">{body}</span></>;
-  return to ? <Link className={`shop-tag tag-${kind}`} to={to}>{inside}</Link> : <span className={`shop-tag tag-${kind}`}>{inside}</span>;
+export function ProductFact({ product }) {
+  const { kind, text, dots } = factOf(product, useMarket());
+  return <span className={`card-fact fact-${kind}`}>{dots ? <span className="fact-dots" aria-hidden="true">{dots.map(colour => <i key={colour} style={{ background: colour }}/>)}</span> : kind === 'sizes' || kind === 'size' ? <Ruler size={15} aria-hidden="true"/> : kind === 'plenty' ? <Boxes size={15} aria-hidden="true"/> : <i className="fact-light" aria-hidden="true"/>}{text}</span>;
+}
+
+// Opens the product turning in 3D.
+export function In3D({ product }) {
+  return product.stock > 0 && view3d(product) && <Link className="card-3d" to={`/products/${product.id}?view=3d`} aria-label={`See ${product.name} in 3D`}><Cube/><span aria-hidden="true">3D</span></Link>;
 }

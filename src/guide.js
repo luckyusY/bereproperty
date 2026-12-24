@@ -1,3 +1,5 @@
+import { api } from './api.js';
+
 // What the buying guide remembers on this device: which tips were seen, and orders opened in WhatsApp that still need an answer.
 const TIPS = 'bereproperty-guide';
 const ORDERS = 'bereproperty-whatsapp-orders';
@@ -17,7 +19,10 @@ export function noteOrder({ shop, items, url }) {
   const id = shop.slug || shop.name || 'shop';
   write(ORDERS, [...orders().filter(order => order.id !== id), { id, name: shop.name || 'the shop', phone: shop.phone || '', items: items.map(({ product, quantity }) => ({ id: String(product.id), name: product.name, quantity })), url, openedAt: Date.now(), asked: 0 }].slice(-6));
   window.dispatchEvent(new CustomEvent('bere-order', { detail: id }));
+  countAsks(items.map(({ product }) => product.id));
 }
+// The server counts visitors who asked about a product, so a card only says "Popular" when it is true.
+export const countAsks = ids => api('/products/asked', { method: 'POST', body: JSON.stringify({ ids }), keepalive: true }).catch(() => {});
 export const findOrder = id => orders().find(order => order.id === id);
 // Opened in WhatsApp, but we do not know yet if it was sent. Asked twice at most.
 export const unansweredOrder = () => orders().find(order => !order.sentAt && order.asked < 2);
@@ -26,6 +31,3 @@ export const quietOrder = () => orders().find(order => order.sentAt && !order.fo
 export const markAsked = order => change(order.id, { asked: order.asked + 1 });
 export const markSent = order => change(order.id, { sentAt: Date.now() });
 export const markFollowed = order => change(order.id, { followed: true });
-
-// Only one pop-up may be open at a time, whoever asks first.
-export const popup = { open: '' };

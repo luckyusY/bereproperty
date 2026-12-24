@@ -74,8 +74,9 @@ const shopOf = product => (product.seller || product.store || {}).slug;
 function rangeOf(product) {
   const [base, option] = product.name.split(' — ').map(part => part.trim());
   if (option && colours[option.toLowerCase()]) return { by: 'colour', key: base.toLowerCase(), option };
-  const words = product.name.split(/\s+/), rest = words.slice(2).join(' ').replace(/^—\s*/, '');
-  return /^\d/.test(rest) && !/\d/.test(words[0] + words[1]) ? { by: 'size', key: `${words[0]} ${words[1]}`.toLowerCase(), option: rest } : null;
+  // The size is everything from the first number on: "Copper pipe 1/2", "Galvanized steel tube 40x40x2 mm".
+  const words = product.name.split(/\s+/), start = words.findIndex(word => /\d/.test(word));
+  return start >= 2 && /^\d/.test(words[start]) ? { by: 'size', key: words.slice(0, start).filter(word => word !== '—').join(' ').toLowerCase(), option: words.slice(start).join(' ') } : null;
 }
 
 export const familyOf = product => { const range = rangeOf(product); return range ? `${shopOf(product)}|${range.by}|${range.key}` : String(product.id); };

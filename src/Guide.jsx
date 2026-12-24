@@ -7,7 +7,8 @@ import { useAuth, useCart } from './contexts.jsx';
 import { photoOf, showPlaceholder } from './components.jsx';
 import { imageUrl, money, supportPhone, telUrl, whatsappUrl } from './data.js';
 import Woman from './Woman.jsx';
-import { findOrder, markAsked, markFollowed, markSent, markTip, popup, quietOrder, resetTips, tipSeen, unansweredOrder } from './guide.js';
+import { findOrder, markAsked, markFollowed, markSent, markTip, quietOrder, resetTips, tipSeen, unansweredOrder } from './guide.js';
+import { drop, occupied, PAUSE, popup, take } from './popups/rules.js';
 
 const stages = ['Choose', 'Basket', 'WhatsApp'];
 // The path to buying. `done` counts the finished steps.
@@ -103,9 +104,6 @@ function Sheet({ label, onClose, children }) {
   </m.section>;
 }
 
-// Never interrupt someone who is typing, has a menu open or is turning a product in 3D.
-const occupied = () => Boolean(document.activeElement?.matches('input, textarea, select') || document.querySelector('[aria-expanded="true"], .view3d, .size-view, dialog[open]'));
-
 const questions = ['Is it still available?', 'Do you deliver, and what does it cost?', 'Can I come and see it?'];
 
 export default function Guide() {
@@ -122,11 +120,12 @@ export default function Guide() {
   const { count, items, subtotal } = cart;
   now.current = { quiet, page, count, items, sheet, tip };
 
-  const open = value => { popup.open = 'guide'; setTip(null); setSheet(value); };
-  const close = () => { if (popup.open === 'guide') popup.open = ''; setSheet(null); };
-  const free = () => !popup.open && !now.current.sheet && !now.current.quiet && !occupied();
-  const show = (name, focus = false) => { popup.open = 'guide'; setTip({ name, focus }); };
-  const endTip = () => { if (tip) markTip(tip.name); if (popup.open === 'guide') popup.open = ''; setTip(null); };
+  const open = value => { take('guide'); setTip(null); setSheet(value); };
+  const close = () => { drop('guide'); setSheet(null); };
+  // Straight after a piece of news the guide waits a moment, so nobody closes two in a row.
+  const free = () => !popup.open && !now.current.sheet && !now.current.quiet && !occupied() && Date.now() - popup.newsAt > PAUSE;
+  const show = (name, focus = false) => { take('guide'); setTip({ name, focus }); };
+  const endTip = () => { if (tip) markTip(tip.name); drop('guide'); setTip(null); };
 
   // Back from WhatsApp, or back on another day: was the order sent, and did the shop reply?
   useEffect(() => {
@@ -135,7 +134,7 @@ export default function Guide() {
     const check = () => {
       if (document.visibilityState !== 'visible' || now.current.quiet || now.current.sheet) return;
       const order = unansweredOrder();
-      if (order) { popup.open = ''; markAsked(order); open({ kind: 'sent', order }); return; }
+      if (order) { markAsked(order); open({ kind: 'sent', order }); return; }
       const waiting = free() && quietOrder();
       if (waiting) open({ kind: 'reply', order: waiting });
     };
@@ -149,7 +148,7 @@ export default function Guide() {
 
   // One tip for the step this buyer is on. Doing the step without help counts as knowing it.
   useEffect(() => {
-    if (now.current.tip && !now.current.sheet && popup.open === 'guide') popup.open = '';
+    if (now.current.tip && !now.current.sheet) drop('guide');
     setTip(null);
     if (count > 0) { markTip('welcome'); markTip('choose'); markTip('add'); }
     if (quiet) return;

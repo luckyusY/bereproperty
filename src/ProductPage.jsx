@@ -7,7 +7,8 @@ import { api } from './api.js';
 import { flyToBasket } from './motion.jsx';
 import { useCart } from './contexts.jsx';
 import { noteOrder } from './guide.js';
-import { Cube } from './ProductBadge.jsx';
+import { Cube, ProductLabels } from './ProductBadge.jsx';
+import { cutOf } from './badges.js';
 import { LoadFailed, photoReady, ProductCard, ProductPageSkeleton, seenProducts, showPlaceholder, StageWait, useMarket, usePhotoTrack } from './components.jsx';
 import { imageUrl, isLow, money, slugify, supportPhone, telUrl, whatsappUrl } from './data.js';
 import { Verified, VERIFIED_MEANS } from './Verified.jsx';
@@ -151,13 +152,14 @@ export default function ProductPage() {
     <div className="product-detail-layout">
       <Presentation key={product.id} product={product} imageIndex={imageIndex} go={go} trackProps={trackProps}/>
       <section className="product-purchase">
+        <ProductLabels product={product}/>
         <div className="purchase-heading"><h1>{product.name}</h1><button type="button" className="share-button" onClick={share} aria-label={`Share ${product.name}`}><Share2 size={18}/></button></div>
         {message && <div className="inline-success" role="status"><Check size={14}/>{message}</div>}
         {summary && <p className="purchase-summary">{summary}</p>}
         {product.reviewCount > 0 && <div className="rating-row"><Star size={14} fill="currentColor"/> {product.rating} <span>({product.reviewCount} reviews)</span></div>}
-        <div className="detail-price">{money(product.price)} <span>/ {product.unit}</span></div>
+        <div className="detail-price">{money(product.price)} <span>/ {product.unit}</span>{cutOf(product) > 0 && <s><span className="visually-hidden">Before: RWF </span>{product.wasPrice.toLocaleString('en-US')}</s>}</div>
         <Options product={product} market={market}/>
-        <div className={`availability-note ${isLow(product) ? 'is-low' : ''}`}>{!inStock ? 'Out of stock. Ask the shop when it is back.' : isLow(product) ? <><b>Only {product.stock} left</b><span>{product.stock === 1 ? 'Message the shop to ask them to keep it for you.' : 'Message the shop to ask them to keep one for you.'}</span></> : <><span className="availability-dot"/>In stock, {product.stock} {product.unit}s available</>}</div>
+        <div className={`availability-note ${isLow(product) ? 'is-low' : ''}`}>{!inStock ? 'Out of stock. Ask the shop when it is back.' : isLow(product) ? <><b>Only {product.stock} left</b><span>{product.stock === 1 ? 'Message the shop to ask them to keep it for you.' : 'Message the shop to ask them to keep one for you.'}</span></> : <><span className="availability-dot"/>In stock, {product.stock < 1e5 ? `${product.stock.toLocaleString('en-US')} ${product.unit}s available` : 'a large quantity available'}</>}</div>
         <label className="quantity-label">Quantity <div className="quantity-stepper">
           <button aria-label="Decrease quantity" disabled={quantity <= 1 || !inStock} onClick={() => updateQuantity(quantity - 1)}><Minus size={14}/></button>
           <input type="number" min="1" max={Math.max(1, product.stock)} value={quantity} disabled={!inStock} onChange={event => updateQuantity(event.target.value)}/>

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Pause, Play } from 'lucide-react';
 import { useInView, useReducedMotion } from 'motion/react';
@@ -6,7 +6,13 @@ import * as m from 'motion/react-m';
 import { api } from './api.js';
 import { photoOf, showPlaceholder, usePhotoTrack } from './components.jsx';
 import { imageUrl, money } from './data.js';
+import Countdown from './festive/Countdown.jsx';
+import Fireworks from './festive/Fireworks.jsx';
+import { useStill } from './festive/still.js';
+import { lightsOn, useOccasion } from './festive/calendar.js';
 import { siblingsOf } from './shapes.js';
+
+const SceneLights = lazy(() => import('./festive/SceneLights.jsx'));
 
 const SECONDS = 7;
 const enter = { hidden: { opacity: 0, y: 22 }, show: { opacity: 1, y: 0 } };
@@ -19,9 +25,9 @@ const isPhoto = (product, name) => Boolean(photoOf(product)?.includes(name));
 // Greetings show from the first date until the second, in Kigali time, and then leave by themselves.
 const scenes = [
   { key: 'christmas', dates: ['2026-12-01', '2026-12-27'], title: 'Merry Christmas', accent: 'Noheli nziza', tags: [['sofa-blue', 0.6, 0.9]], button: 'Choose a gift', to: () => '/shop',
-    text: ({ from }) => `A gift for your home? Sofas from ${from}. Order on WhatsApp, no account needed.`, sky: { stars: [[0.497, 0.256], [0.88, 0.18], [0.944, 0.243], [0.564, 0.317], [0.413, 0.035], [0.552, 0.035], [0.692, 0.059], [0.832, 0.067], [0.971, 0.059]] } },
+    text: ({ from }) => `A gift for your home? Sofas from ${from}. Order on WhatsApp, no account needed.`, sky: { stars: [[0.497, 0.256], [0.88, 0.18], [0.944, 0.243], [0.564, 0.317]], lights: true } },
   { key: 'newyear', dates: ['2026-12-20', '2027-01-08'], title: 'Happy New Year', accent: 'Umwaka mushya muhire', tags: [['h2d6c8agjtrdzlhufsoj', 0.66, 0.87, '5/8 inch copper roll']], plain: true, button: 'See all products', to: () => '/shop',
-    text: () => 'Start 2027 with something new for your home or your work. Order from shops in Kigali on WhatsApp.', sky: { stars: [[0.5, 0.12], [0.56, 0.36], [0.68, 0.08], [0.72, 0.3], [0.88, 0.1], [0.93, 0.5], [0.46, 0.3], [0.985, 0.16]], bursts: [[0.6, 0.2, 0.3], [0.79, 0.15, 0.36], [0.94, 0.27, 0.26]] } },
+    text: () => 'Start 2027 with something new for your home or your work. Order from shops in Kigali on WhatsApp.', sky: { stars: [[0.5, 0.12], [0.56, 0.36], [0.68, 0.08], [0.72, 0.3], [0.88, 0.1], [0.93, 0.5], [0.46, 0.3], [0.985, 0.16]], show: { area: [0.06, 0.94, 0.12, 0.62], ground: 0.98, size: 0.34, pace: 0.95 } }, countdown: [Date.parse('2027-01-01T00:00+02:00'), '2027 starts in'] },
   { key: 'living', title: 'Furnish your home.', accent: 'Message the shop.', tags: [['sofa-blue', 0.6, 0.9]], button: 'See the sofas', to: () => '/shop?q=sofa',
     text: ({ count, from }) => count > 1 ? `Sofas in ${count} colours, from ${from}. Order on WhatsApp, no account needed.` : `Sofas from ${from}. Order on WhatsApp, no account needed.` },
   { key: 'bedroom', title: 'A new bed', accent: 'for your room.', tags: [['bed-upholstered', 0.86, 0.88]], button: 'See this bed', to: product => `/products/${product.id}`,
@@ -52,16 +58,18 @@ function useScenes(items, loading) {
 
 const Rise = ({ as: Tag = m.div, ...props }) => <Tag variants={enter} {...props}/>;
 
-// Twinkling stars and fireworks over a greeting. They rest when the banners are stopped, or when someone asks for less movement.
-function Sky({ stars, bursts = [], moving }) {
+// What moves over a greeting: stars, a string of lights that switch on and off, or a firework show. It rests while the banner is out of sight, and when movement is switched off.
+function Sky({ stars, lights, show, moving }) {
   return <div className="scene-sky" data-moving={moving || undefined} aria-hidden="true">
     {stars.map(([x, y], index) => <i key={`${x}-${y}`} style={{ ...place(x, y), '--wait': `${(index * 0.73) % 2.9}s` }}/>)}
-    {bursts.map(([x, y, size], index) => <svg key={x} viewBox="-50 -50 100 100" style={{ ...place(x, y), '--size': `${size * 100}%`, '--wait': `${index * 1.3}s` }}>{Array.from({ length: 18 }, (_, ray) => <line key={ray} y2={ray % 2 ? -30 : -47} pathLength="1" transform={`rotate(${ray * 20})`}/>)}</svg>)}
+    {lights && <Suspense fallback={null}><SceneLights/></Suspense>}
+    {show && <Fireworks className="scene-show" running={moving} {...show}/>}
   </div>;
 }
 
 function SceneBanner({ scene, tags, facts, active, first, moving }) {
-  const { key, title, accent, text, button, to, plain, sky } = scene;
+  const { key, title, accent, text, button, to, plain, sky, countdown } = scene;
+  const words = <Rise as={m.p}>{facts || plain ? text(facts || {}) : 'Order from shops in Kigali on WhatsApp, no account needed.'}</Rise>;
   return <div className={`scene scene-${key}`}>
     <div className="scene-art"><m.picture className="scene-picture" initial={false} animate={{ scale: active ? 1 : 1.06 }} transition={{ duration: 1.4, ease: [0.2, 0.7, 0.2, 1] }}>
       <source media="(max-width: 760px)" srcSet={`/banners/${key}-phone.webp`}/>
@@ -71,7 +79,7 @@ function SceneBanner({ scene, tags, facts, active, first, moving }) {
     {tags.map(({ product, x, y, label }, index) => <Link key={product.id} className="scene-price" to={`/products/${product.id}`} style={{ ...place(x, y), '--wait': `${0.35 + index * 0.14}s` }} data-shown={active || undefined}><b>{money(product.price)}</b>{label && <small>{label}</small>}<span className="visually-hidden">{product.name}</span></Link>)}</div>
     <m.div className="scene-copy" variants={inTurn} initial={first ? false : 'hidden'} animate={active ? 'show' : 'hidden'}>
       <Rise as={m.h2}>{title} <em>{accent}</em></Rise>
-      <Rise as={m.p}>{facts || plain ? text(facts || {}) : 'Order from shops in Kigali on WhatsApp, no account needed.'}</Rise>
+      {countdown ? <Countdown to={countdown[0]} label={countdown[1]} after={words}/> : words}
       <Rise><Link className="button-dark" to={to(facts?.product)}>{button} <ArrowRight size={17}/></Link></Rise>
     </m.div>
   </div>;
@@ -105,10 +113,11 @@ export default function BannerStage({ items, loading }) {
   const stage = useRef(null);
   const { index, go, trackProps } = usePhotoTrack('home');
   const visible = useInView(stage, { amount: 0.4 });
-  const still = useReducedMotion();
+  const calm = useReducedMotion();
+  const [still, setStill] = useStill();
   const [playing, setPlaying] = useState(true);
   const [held, setHeld] = useState(false);
-  const pictures = useScenes(items, loading).map(({ scene, ...rest }, position) => ({ key: scene.key, label: scene.title, content: active => <SceneBanner scene={scene} {...rest} active={active} first={!position} moving={playing && !still && visible}/> }));
+  const pictures = useScenes(items, loading).map(({ scene, ...rest }, position) => ({ key: scene.key, label: scene.title, content: active => <SceneBanner scene={scene} {...rest} active={active} first={!position} moving={!calm && !still && visible}/> }));
   // All banners arrive together, so none slides in front of one already being read.
   const slides = [
     pictures[0],
@@ -116,7 +125,9 @@ export default function BannerStage({ items, loading }) {
     ...pictures.slice(1),
   ].filter(Boolean);
   const count = slides.length;
-  const on = playing && !still;
+  // On holidays the lights and fireworks go on after someone picks a banner by hand, so the button still offers to stop them.
+  const festive = lightsOn(useOccasion());
+  const on = !calm && !still && (playing || festive);
   const running = on && !held && visible && count > 1;
 
   useEffect(() => {
@@ -134,7 +145,7 @@ export default function BannerStage({ items, loading }) {
     </div>
     {count > 1 && <div className="banner-controls shell">
       <div className="banner-tabs">{slides.map((slide, position) => <button type="button" className="banner-tab" key={slide.key || slide.label} aria-label={`Show banner: ${slide.label}`} aria-current={position === index} onClick={() => show(position)}><i>{position === index && <span key={`${index}-${on}`} className={on ? 'is-timed' : ''} style={{ animationDuration: `${SECONDS}s`, animationPlayState: running ? 'running' : 'paused' }}/>}</i></button>)}</div>
-      {!still && <button type="button" className="banner-button" aria-label={playing ? 'Stop banners moving' : 'Let banners move'} onClick={() => setPlaying(value => !value)}>{playing ? <Pause size={16}/> : <Play size={16}/>}</button>}
+      {!calm && <button type="button" className="banner-button" aria-label={on ? 'Stop everything moving' : 'Let banners move'} onClick={() => { setPlaying(!on); setStill(on); }}>{on ? <Pause size={16}/> : <Play size={16}/>}</button>}
       <button type="button" className="banner-button banner-step" aria-label="Previous banner" disabled={index === 0} onClick={() => show(index - 1)}><ArrowLeft size={18}/></button>
       <button type="button" className="banner-button banner-step" aria-label="Next banner" disabled={index === count - 1} onClick={() => show(index + 1)}><ArrowRight size={18}/></button>
     </div>}

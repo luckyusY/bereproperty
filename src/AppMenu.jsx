@@ -21,6 +21,7 @@ export default function AppMenu() {
   ];
   const at = tabs.findIndex(tab => tab.here.test(pathname));
   return <nav className="app-menu" aria-label="Main menu" style={{ '--at': Math.max(at, 0) }} data-none={at < 0 || undefined}>
+    <span className="app-menu-slot" aria-hidden="true"/>
     {tabs.map(({ to, label, Icon, name }, index) => <Link key={label} to={to} className={name ? 'tab-basket' : undefined} aria-label={name} aria-current={index === at ? 'page' : undefined}>
       <i><Icon size={22} strokeWidth={index === at ? 2.5 : 2}/>{name && count > 0 && <CountBadge count={count}/>}</i><span>{label}</span>
     </Link>)}

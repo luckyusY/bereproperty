@@ -8,6 +8,7 @@ import { categories, imageUrl, isPhone, money, shrinkImage } from './data.js';
 import FrontMarker from './FrontMarker.jsx';
 import { Seal, Verified } from './Verified.jsx';
 import { isFront } from './straighten.js';
+import { buyerFacts, priceChange } from '../server/facts.js';
 
 const MAX_PHOTOS = 8;
 const shareUrl = product => `https://wa.me/?text=${encodeURIComponent(`${product.name}, ${money(product.price)} / ${product.unit}\n${window.location.origin}/products/${product._id}`)}`;
@@ -112,6 +113,7 @@ export function ProductForm({ admin = false }) {
   const [front, setFront] = useState(null);
   const savedFront = useRef(null);
   const original = useRef('');
+  const before = useRef(null);
   const [ready, setReady] = useState(!edit);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -120,6 +122,7 @@ export function ProductForm({ admin = false }) {
     if (!edit) return;
     (admin ? api(`/admin/products/${id}`).then(({ product }) => product) : api('/seller/products').then(({ items }) => items.find(item => item._id === id))).then(product => {
       if (!product) throw new Error('This product was not found.');
+      before.current = product;
       setForm({ ...product, price: String(product.price), stock: String(product.stock), size: product.size || {} });
       const current = (product.images || []).map(image => ({ key: image.publicId, url: image.url, publicId: image.publicId }));
       original.current = current.map(photo => photo.publicId).join();
@@ -138,6 +141,8 @@ export function ProductForm({ admin = false }) {
     })().catch(failure => setError(failure.message));
   }, [admin, edit]);
 
+  // Lowering a price that stood for a week shows buyers the old one. The seller sees that before saving.
+  const price = Number(form.price), crossed = before.current && price > 0 && buyerFacts({ price, ...before.current, ...priceChange(before.current, price), price }).wasPrice;
   const set = key => event => setForm({ ...form, [key]: event.target.value });
   async function submit(event) {
     event.preventDefault();
@@ -149,7 +154,7 @@ export function ProductForm({ admin = false }) {
       let saved;
       if (edit) {
         const { name, description, category, unit } = form;
-        const result = await api(`${base}/${id}`, { method: 'PATCH', body: JSON.stringify({ name, description, category, unit, price: Number(form.price), stock: Number(form.stock), size: form.size }) });
+        const result = await api(`${base}/${id}`, { method: 'PATCH', body: JSON.stringify({ name, description, category, unit, price: Number(form.price), stock: Number(form.stock), size: form.size, ...(admin && { picked: Boolean(form.picked) }) }) });
         saved = result.product || result;
         const order = photos.map(photo => photo.publicId || 'new');
         if (order.join() !== original.current) {
@@ -159,6 +164,7 @@ export function ProductForm({ admin = false }) {
         }
       } else {
         for (const key of ['name', 'description', 'category', 'price', 'unit', 'stock', ...(admin ? ['store'] : [])]) body.append(key, form[key]);
+        if (admin) body.append('picked', Boolean(form.picked));
         body.append('size', JSON.stringify(form.size));
         files.forEach(file => body.append('images', file));
         const result = await api(base, { method: 'POST', body });
@@ -181,7 +187,7 @@ export function ProductForm({ admin = false }) {
       <label>Product name<input required maxLength="140" value={form.name} onChange={set('name')} placeholder="e.g. Wardrobe, 3 doors, 1.8 m wide"/><small>Include the size, colour or brand. Buyers search for these words.</small></label>
       <label>Category<select required value={form.category} onChange={set('category')}><option value="">Choose a category</option>{categories.map(name => <option key={name}>{name}</option>)}</select></label>
       <div className="form-row">
-        <label>Price (RWF)<input required type="number" inputMode="numeric" min="1" value={form.price} onChange={set('price')}/>{Number(form.price) > 0 && <small>Buyers see {money(Number(form.price))} / {form.unit || 'piece'}</small>}</label>
+        <label>Price (RWF)<input required type="number" inputMode="numeric" min="1" value={form.price} onChange={set('price')}/>{Number(form.price) > 0 && <small>Buyers see {money(Number(form.price))} / {form.unit || 'piece'}{crossed && <>, with the old price crossed out: <s>{crossed.toLocaleString('en-US')}</s></>}</small>}</label>
         <label>Sold per<input required maxLength="24" list="product-units" value={form.unit} onChange={set('unit')}/><datalist id="product-units">{units.map(unit => <option key={unit} value={unit}/>)}</datalist></label>
       </div>
       <label>How many do you have?<input required type="number" inputMode="numeric" min="0" step="1" value={form.stock} onChange={set('stock')}/><small>{form.stock !== '' && Number(form.stock) === 0 ? 'With 0, buyers see “Out of stock” and cannot order.' : 'Buyers cannot order more than this.'}</small></label>
@@ -191,6 +197,7 @@ export function ProductForm({ admin = false }) {
       </fieldset>
       <FrontMarker photos={photos} size={form.size} value={front} onChange={setFront}/>
       <label>Description<textarea maxLength="5000" rows="5" value={form.description} onChange={set('description')} placeholder="Size, material, colour, condition, delivery"/></label>
+      {admin && <label className="tick-row"><input type="checkbox" checked={Boolean(form.picked)} onChange={event => setForm({ ...form, picked: event.target.checked })}/><span><b>Our pick</b><small>Puts a star badge on the photo. Choose products you would recommend to a friend.</small></span></label>}
       {error && <div role="alert" className="form-error">{error}</div>}
       <button disabled={busy} className="button-amber">{busy ? 'Saving…' : edit ? 'Save changes' : 'Publish product'} <ArrowRight size={15}/></button>
     </form>}
