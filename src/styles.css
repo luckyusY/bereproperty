@@ -1455,3 +1455,21 @@ body[data-still] .pop-sky i,.is-still .pop-sky i{animation:none}
 /* Verified shops on product cards: the seal with its word, and only the seal where the card is narrow. */
 .card-seller>.verified.is-short{padding:1px 9px 1px 2px;background:#e1f0e4;color:#145532}.card-seller>.verified~span{display:none}
 @media(max-width:760px){.card-seller>.verified.is-short{padding:0;background:none}.card-seller .verified-word{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+/* The logo on special days. Every drawing plays once when the page opens, and rests. */
+.brand[data-season=memorial],[data-season=memorial] .brand{filter:grayscale(1)}
+.brand-beat,.brand-turn,.brand-ball,.brand-rise,.brand-puff{transform-box:fill-box;transform-origin:center}
+@keyframes brand-beat{0%,40%,to{scale:1}20%{scale:1.13}60%{scale:1.08}}
+@keyframes brand-turn{from{rotate:-150deg}to{rotate:0deg}}
+@keyframes brand-roll{0%{translate:0 -58px;rotate:-260deg}45%{translate:0 0}62%{translate:0 -20px}80%{translate:0 0}90%{translate:0 -6px}to{translate:0 0;rotate:0deg}}
+@keyframes brand-rise{from{translate:0 24px;opacity:0}to{translate:0 0;opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+  :is(.site-header,.logo-days) .brand-beat{animation:brand-beat 1.1s .9s ease-in-out 2}
+  :is(.site-header,.logo-days) .brand-turn{animation:brand-turn 1.8s .3s cubic-bezier(.2,.8,.3,1) backwards}
+  :is(.site-header,.logo-days) .brand-ball{animation:brand-roll 1.7s .4s cubic-bezier(.4,.1,.5,1) backwards}
+  :is(.site-header,.logo-days) .brand-rise{animation:brand-rise 1.4s .7s cubic-bezier(.2,.8,.3,1) backwards}
+  :is(.site-header,.logo-days) .brand-puff{animation:brand-rise 1.6s 1s ease-out backwards}
+}
+.logo-days{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:16px;margin:18px 0 0;padding:0;list-style:none}
+.logo-days li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;align-content:start;gap:14px 10px;padding:12px 14px 14px;border-radius:16px;background:#fff}
+.logo-day-art{grid-column:1/-1;display:grid;place-items:center;min-height:142px;border-radius:10px;background:var(--page)}.logo-day-art .brand{display:flex;align-items:center;gap:12px;font-size:34px!important;translate:0 9px;letter-spacing:-.02em;font-family:var(--display);font-weight:800;color:var(--ink)}.logo-day-art .brand-symbol{width:56px;height:56px;border-radius:15px}
+.logo-days h2{margin:0;font:800 17px/1.3 var(--display);letter-spacing:-.01em}.logo-days p{margin:3px 0 0;font-size:15px;line-height:1.4;color:var(--ink)}.logo-days small{display:flex;align-items:center;gap:5px;margin-top:4px;font-size:13px;line-height:1.4;color:var(--ink-2)}.logo-days small svg{flex:none}.logo-days small b{color:#145532}.logo-days .is-off .logo-day-art{opacity:.45}

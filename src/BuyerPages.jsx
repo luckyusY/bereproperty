@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, Check, Heart, MapPin, MessageCircle, PackageCheck, Phone, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Check, MapPin, MessageCircle, PackageCheck, Phone, ShieldCheck } from 'lucide-react';
 import AdSlot from './ads/AdSlot.jsx';
 import { api } from './api.js';
-import { groupBy, LoadFailed, Loading, PlaceFields, ProductCard, ProductSkeletons, readSavedProducts } from './components.jsx';
+import { BERE_SAVED_KEY, groupBy, LoadFailed, Loading, PlaceFields, ProductCard, ProductSkeletons, readSavedProducts } from './components.jsx';
 import { useAuth, useCart } from './contexts.jsx';
+import OnMat from './OnMat.jsx';
+import { noteSaved } from './popups/news.js';
 import { isPhone, money, slugify, telUrl, whatsappUrl } from './data.js';
 
 const shopOf = product => product.store?.name ? product.store : product.seller || {};
@@ -70,11 +72,12 @@ export function SavedProductsPage() {
       .catch(() => active && setState('failed'));
     return () => { active = false; };
   }, [attempt]);
+  const save = product => { localStorage.setItem(BERE_SAVED_KEY, JSON.stringify([...new Set([...readSavedProducts(), String(product.id)])])); noteSaved([product]); setProducts([product]); };
   return <div className="shell account-page">
     <div className="basket-heading"><h1>Saved products</h1><p>Kept on this device. No account needed.</p></div>
     {state === 'failed' ? <LoadFailed onRetry={() => setAttempt(count => count + 1)}/> : state === 'loading' ? <div className="products-grid"><ProductSkeletons count={Math.min(ids.length, 8)}/></div>
       : products.length ? <div className="products-grid">{products.map(product => <ProductCard key={product.id} product={product}/>)}</div>
-        : <div className="empty-results"><Heart/><h2>Nothing saved yet</h2><p>Tap the heart on a product to find it here later.</p><Link to="/shop" className="button-dark">Browse products</Link></div>}
+        : <OnMat inset title="Nothing saved yet" text="Tap the heart on a product to find it here later. You can start with these." act="save" onAct={save}><Link to="/shop" className="button-dark">See all products</Link></OnMat>}
     <AdSlot place="saved" count={2} avoid={products}/>
   </div>;
 }
@@ -103,7 +106,8 @@ export function OrdersPage({ seller = false }) {
     <div className="basket-heading"><h1>{seller ? 'Orders from buyers' : 'Your orders'}</h1><p>{seller ? 'Accept an order to reserve the stock, then contact the buyer about delivery and payment.' : 'See what each shop answered, or contact the shop directly.'}</p></div>
     {!seller && state?.newOrders > 0 && <div className="basket-notice is-success" role="status"><p><b>Your order request was sent.</b> {state.newOrders > 1 ? 'The shops' : 'The shop'} will contact you to confirm. To speed things up, message them on WhatsApp below.</p></div>}
     {error && <div className="form-error" role="alert">{error}</div>}
-    {loading ? <Loading label="Loading orders"/> : !orders.length ? !error && <div className="empty-results"><PackageCheck/><h2>No orders yet</h2><p>{seller ? 'Orders sent through BereProperty appear here. Orders sent by WhatsApp go straight to your phone.' : 'Orders you send through your account appear here. WhatsApp orders stay in your WhatsApp chat.'}</p><Link to={seller ? '/seller/products' : '/shop'} className="button-dark">{seller ? 'See your products' : 'Browse products'}</Link></div>
+    {loading ? <Loading label="Loading orders"/> : !orders.length ? !error && (seller ? <div className="empty-results"><PackageCheck/><h2>No orders yet</h2><p>Orders sent through BereProperty appear here. Orders sent by WhatsApp go straight to your phone.</p><Link to="/seller/products" className="button-dark">See your products</Link></div>
+      : <OnMat inset title="No orders yet" text="Orders you send through your account appear here. WhatsApp orders stay in your WhatsApp chat."><Link to="/shop" className="button-dark">See all products</Link></OnMat>)
       : <div className="order-list">{orders.map(order => {
         const phone = seller ? order.delivery.phone || order.buyer?.phone : order.store?.phone;
         const name = seller ? order.buyer?.name || 'Buyer' : order.store?.name || 'Shop';

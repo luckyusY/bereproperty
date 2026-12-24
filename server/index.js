@@ -837,11 +837,12 @@ const popupGroups = ['greeting', 'saved', 'basket', 'fresh', 'install', 'verify'
 const popupStatRateLimit = rateLimit({ windowMs: 60 * 60 * 1000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many requests. Please try again later.' } });
 app.get('/api/popups', async (_req, res) => {
   const now = new Date();
-  const [items, setting] = await Promise.all([
+  const [items, setting, logos] = await Promise.all([
     Popup.find({ isActive: true, $and: [{ $or: [{ startsAt: null }, { startsAt: { $lte: now } }] }, { $or: [{ endsAt: null }, { endsAt: { $gte: now } }] }] }).sort({ createdAt: -1 }).limit(10).select('-shown -used -closed -isActive -createdAt -updatedAt -startsAt -endsAt -__v').lean(),
     Setting.findOne({ key: 'popups' }).lean(),
+    Setting.findOne({ key: 'logos' }).lean(),
   ]);
-  res.json({ items, off: setting?.off || [] });
+  res.json({ items, off: setting?.off || [], logosOff: logos?.off || [] });
 });
 app.post('/api/popups/:id/:what', popupStatRateLimit, async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id) || !['shown', 'used', 'closed'].includes(req.params.what)) return res.status(404).json({ error: 'Pop-up not found' });
@@ -871,6 +872,20 @@ app.put('/api/admin/popups/ready-made', adminOriginCheck, ...adminOnly, adminMut
     const off = [...new Set(req.body.off)];
     const setting = await Setting.findOneAndUpdate({ key: 'popups' }, { $setOnInsert: { off: [] } }, { upsert: true, new: true }).lean();
     await auditedChange({ actor: req.user, action: 'setting.popups', targetType: 'setting', targetId: setting._id, summary: off.length ? `Switched off ready-made pop-ups: ${off.join(', ')}` : 'Switched on all ready-made pop-ups', changes: { off }, mutate: session => Setting.findByIdAndUpdate(setting._id, { off }, { new: true, session }).lean() });
+    res.json({ off });
+  } catch (error) { adminError(res, error, 'Could not save this'); }
+});
+// The logos for special days are drawn in the website. Administrators only choose which days it dresses up.
+app.get('/api/admin/logos', ...adminOnly, async (_req, res) => {
+  const setting = await Setting.findOne({ key: 'logos' }).lean();
+  res.json({ off: setting?.off || [] });
+});
+app.put('/api/admin/logos', adminOriginCheck, ...adminOnly, adminMutationRateLimit, async (req, res) => {
+  try {
+    if (!Array.isArray(req.body.off) || req.body.off.length > 60 || !req.body.off.every(day => typeof day === 'string' && /^[a-z-]{3,30}$/.test(day))) throw badRequest('Choose from the list');
+    const off = [...new Set(req.body.off)];
+    const setting = await Setting.findOneAndUpdate({ key: 'logos' }, { $setOnInsert: { off: [] } }, { upsert: true, new: true }).lean();
+    await auditedChange({ actor: req.user, action: 'setting.logos', targetType: 'setting', targetId: setting._id, summary: off.length ? `Switched off the logos for: ${off.join(', ')}` : 'Switched on all special logos', changes: { off }, mutate: session => Setting.findByIdAndUpdate(setting._id, { off }, { new: true, session }).lean() });
     res.json({ off });
   } catch (error) { adminError(res, error, 'Could not save this'); }
 });

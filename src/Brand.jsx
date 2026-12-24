@@ -25,5 +25,5 @@ export function Logo({ occasion }) {
 }
 export default function Brand({ footer = false }) {
   const occasion = useOccasion();
-  return <Link to="/" className={`brand ${footer ? 'brand-light' : ''}`} data-season={occasion?.id}><Logo occasion={occasion?.id}/></Link>;
+  return <Link to="/" className={`brand ${footer ? 'brand-light' : ''}`} data-season={occasion?.id} title={occasion?.hello}><Logo occasion={occasion?.id}/></Link>;
 }

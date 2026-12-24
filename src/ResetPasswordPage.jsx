@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
+import { AsidePrints } from './OnMat.jsx';
 import { api } from './api.js';
 import { PasswordInput } from './AuthPage.jsx';
 import { LoadFailed, Loading } from './components.jsx';
@@ -44,7 +45,7 @@ export default function ResetPasswordPage() {
   if (link.state === 'failed') return <LoadFailed onRetry={() => setAttempt(count => count + 1)}/>;
   const expired = link.state === 'expired';
   return <div className="auth-wrap">
-    <div className="auth-aside"><h1>{expired ? 'Let’s get you back in.' : 'Almost there.'}</h1><p>{expired ? 'Reset links work once and stop after 24 hours.' : 'Choose a new password and you are signed in.'}</p></div>
+    <div className="auth-aside"><h1>{expired ? 'Let’s get you back in.' : 'Almost there.'}</h1><p>{expired ? 'Reset links work once and stop after 24 hours.' : 'Choose a new password and you are signed in.'}</p><AsidePrints/></div>
     <section className="auth-card">
       {expired ? <>
         <h2>This link no longer works</h2>

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AnimatePresence, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
+import { setLogosOff } from '../festive/calendar.js';
 import { api } from '../api.js';
 import { MARK } from '../Brand.jsx';
 import { readSavedProducts, useMarket } from '../components.jsx';
@@ -73,7 +74,7 @@ export default function Popups() {
   const now = useRef({});
   now.current = { pathname, user, store, loading, count, subtotal, market, installable, site, mayAsk, item, party };
 
-  useEffect(() => { api('/popups').then(data => setSite({ items: (data.items || []).map(fromAdmin), off: data.off || [] })).catch(() => {}); }, []);
+  useEffect(() => { api('/popups').then(data => { setLogosOff(data.logosOff); setSite({ items: (data.items || []).map(fromAdmin), off: data.off || [] }); }).catch(() => {}); }, []);
   useEffect(() => { if (user?.role === 'seller' && store && !store.verified) api('/seller/verification').then(({ verified, request }) => setMayAsk(!verified && !request)).catch(() => {}); }, [user, store]);
   // Products saved before this page knew their price are noted now, so later news compares with something real.
   useEffect(() => { if (market.items.length) noteSaved(market.items.filter(product => readSavedProducts().includes(String(product.id))), false); }, [market.items]);

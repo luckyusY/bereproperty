@@ -1,9 +1,8 @@
 import React from 'react';
+import { Burst } from '../parts.jsx';
 import { HANGING, WIRE } from './measure.js';
 
 const FLAGS = ['#e2573f', '#f2a93b', '#1f9490', '#7b5bb5'];
-const rays = Array.from({ length: 12 }, (_, index) => index * 30);
-const Burst = ({ x, y, size, wait, colours }) => <g transform={`translate(${x} ${y}) scale(${size})`}><g className="brand-burst" style={{ '--wait': wait }}>{rays.map((angle, index) => <path key={angle} transform={`rotate(${angle})`} d={index % 2 ? 'M0-10V-19' : 'M0-10V-29'} stroke={colours[index % 2]} strokeWidth="5.500" strokeLinecap="round"/>)}</g></g>;
 export default {
   hat: <g transform="translate(32 7) rotate(-17) scale(.84)">
     <path d="M-27 0L0-56 27 0Q0 11-27 0Z" fill="#1f9490"/>

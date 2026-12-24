@@ -15,6 +15,7 @@ import { imageUrl, isLow, money, slugify, supportPhone, telUrl, whatsappUrl } fr
 import { Verified, VERIFIED_MEANS } from './Verified.jsx';
 import { siblingsOf, sizeOf, view3d } from './shapes.js';
 import Cloth, { clothOf } from './cloth.jsx';
+import OnMat from './OnMat.jsx';
 import { AreaCheck, AskShop, FitCheck, measuresOf, soldByArea } from './ItemHelpers.jsx';
 import { useTint } from './tint.js';
 import './item.css';
@@ -133,7 +134,7 @@ export default function ProductPage() {
 
   if (loading && !product) return <ProductPageSkeleton/>;
   if (failed && !product) return <div className="shell page-empty"><LoadFailed onRetry={() => setAttempt(count => count + 1)}/></div>;
-  if (!product) return <div className="shell empty-results page-empty"><h1>This product is no longer sold</h1><p>The shop may have removed it.</p><Link className="button-dark" to="/shop">See other products</Link></div>;
+  if (!product) return <OnMat title="This product is no longer sold" text="The shop may have removed it. These you can buy now." avoid={id}><Link className="button-dark" to="/shop">See all products</Link></OnMat>;
 
   const store = product.seller || product.store || {};
   const shopLink = `/stores/${store.slug || slugify(store.name || 'supplier')}`;

@@ -3,13 +3,13 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Check, CheckCheck, MapPin, MessageCircle, Minus, Phone, Plus, Store, Trash2 } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
+import OnMat, { Print } from './OnMat.jsx';
 import AdSlot from './ads/AdSlot.jsx';
-import { groupBy, photoOf, showPlaceholder, useMarket } from './components.jsx';
+import { groupBy, photoOf, showPlaceholder } from './components.jsx';
 import { useAuth, useCart } from './contexts.jsx';
 import { BuyingSteps } from './Guide.jsx';
 import { noteOrder } from './guide.js';
 import { districts, imageUrl, isLow, money, slugify, supportPhone, telUrl, whatsappUrl } from './data.js';
-import { spread } from './shapes.js';
 import { Verified } from './Verified.jsx';
 import './basket.css';
 
@@ -34,10 +34,6 @@ export const orderText = ({ hello, lines, total, extra, close }) => [hello, line
 const COLLECT = 'I can collect it myself.';
 const wishes = ['What is your best price?', COLLECT, 'I want to see it before I pay.', 'Please send me more photos.'];
 
-// Photo prints on a mat. Each has its own small angle, the same every time.
-const angle = (id, index) => ((String(id).charCodeAt(String(id).length - 1) + index * 5) % 9) - 4;
-const Print = ({ product, index, children, ...props }) => <m.li layout={false} initial={{ opacity: 0, y: -46, scale: 1.14, rotate: angle(product.id, index) - 7 }} animate={{ opacity: 1, y: 0, scale: 1, rotate: angle(product.id, index) }} exit={{ opacity: 0, y: 70, scale: 0.8, rotate: angle(product.id, index) + 14, transition: { duration: 0.28 } }} transition={{ type: 'spring', stiffness: 260, damping: 20, delay: Math.min(index, 8) * 0.07 }} {...props}><img src={imageUrl(photoOf(product), 420)} alt="" onError={showPlaceholder}/>{children}</m.li>;
-
 function Mat({ items }) {
   const show = id => { const line = document.getElementById(`line-${id}`); line?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); line?.animate?.([{ backgroundColor: '#f3e6cd' }, { backgroundColor: '#f3e6cd00' }], { duration: 1600, delay: 350, fill: 'backwards' }); };
   return <ul className="mat-prints" aria-label="Photos of what is in your basket"><AnimatePresence initial>{items.map(({ product, quantity }, index) => <Print key={product.id} product={product} index={index}><button type="button" onClick={() => show(product.id)} aria-label={`${quantity} × ${product.name}. Go to it in the list`}><span>{quantity} ×</span> {product.name}</button></Print>)}</AnimatePresence></ul>;
@@ -45,12 +41,8 @@ function Mat({ items }) {
 
 // Nothing in it yet: products lie on the mat, and one tap puts them in.
 function EmptyBasket({ notice }) {
-  const { items: market } = useMarket(), { add } = useCart(), wide = matchMedia('(min-width: 761px)').matches;
-  const offers = spread(market.filter(item => item.stock > 0 && photoOf(item))).slice(0, wide ? 5 : 4);
-  return <div className="basket-page"><section className="mat is-empty"><div className="shell">
-    {notice}<div className="mat-words"><h1>Your basket is empty</h1><p>{offers.length ? 'Tap a product to put it in, or look at all of them.' : 'Add products from any shop, then order them all from here.'}</p><Link className="button-dark" to="/shop">See all products <ArrowRight size={16}/></Link></div>
-    {offers.length > 0 && <ul className="mat-prints">{offers.map((product, index) => <Print key={product.id} product={product} index={index}><button type="button" onClick={() => add(product)} aria-label={`Put ${product.name} in the basket`}><b>{money(product.price)}</b> {product.name}<i><Plus size={18}/></i></button></Print>)}</ul>}
-  </div></section><div className="shell"><AdSlot place="basket" count={2} avoid={offers}/></div></div>;
+  const { add } = useCart();
+  return <div className="basket-page">{notice && <div className="shell">{notice}</div>}<OnMat title="Your basket is empty" text="Tap a product to put it in, or look at all of them." act="add" onAct={product => add(product)}><Link className="button-dark" to="/shop">See all products <ArrowRight size={16}/></Link></OnMat><div className="shell"><AdSlot place="basket" count={2}/></div></div>;
 }
 
 function Line({ item: { product, quantity } }) {
