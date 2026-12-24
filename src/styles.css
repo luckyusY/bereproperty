@@ -1284,7 +1284,7 @@ h1 .verified{font-size:15px}.store-verified{display:flex;flex-wrap:wrap;align-it
 /* Products start higher on the shop page */
 @media(min-width:761px){.catalog-intro{padding-block:16px 0}.catalog-intro .breadcrumbs{margin-bottom:4px}}
 .shop-card{grid-template-rows:auto 1fr;align-items:end}.shop-info{align-self:start;padding-top:2px}
-@media(min-width:761px) and (max-width:1000px){.hero .banner-step{display:none}.hero .banner-tab{flex-basis:34px}.kind i,.kind i .bone,.kind.is-loading i{height:92px}.scene-copy{width:44%}.scene p{font-size:15px}}
+@media(min-width:761px) and (max-width:1000px){.hero .banner-step{display:none}.hero .banner-tab{flex-basis:32px}.kind i,.kind i .bone,.kind.is-loading i{height:92px}.scene-copy{width:44%}.scene p{font-size:15px}}
 @media(max-width:760px){.scene-copper .scene-price{padding:4px 8px 5px}.scene-copper .scene-price b{font-size:13px}}
 .scene-price:after{content:"";position:absolute;inset:-8px}
 /* List view: photo on the left, all the details together */
@@ -1300,7 +1300,10 @@ h1 .verified{font-size:15px}.store-verified{display:flex;flex-wrap:wrap;align-it
 .inline-success a{display:inline-flex;align-items:center;gap:6px;min-height:44px}
 
 /* However many banners there are, their bar stays clear of the prices on the pictures */
-.hero .banner-tabs{max-width:312px}
+.hero .banner-tabs{max-width:290px}
+@media(min-width:1181px){.hero .banner-tabs{max-width:clamp(190px,49vw - 387px,312px)}}
+@media(max-width:340px){.scene-copper .scene-price{padding-inline:4px}}
+@media(min-width:1181px) and (max-width:1439px){.scene-copper .scene-copy p{max-width:310px}}
 
 /* Season greetings: the picture is cropped to fill its box, and the sky follows the same crop so every star stays on its star */
 .scene-christmas,.scene-newyear{color:#fff}.scene-christmas{background:#90342a}.scene-newyear{background:#1f2f3e}
